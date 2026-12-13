@@ -57,7 +57,13 @@ namespace FireSafety
 
         readonly Font font;
         readonly RectTransform safeRoot;
-        readonly List<RectTransform> buttons = new List<RectTransform>();
+        struct TapButton
+        {
+            public RectTransform Rect;
+            public Action Action;
+        }
+
+        readonly List<TapButton> buttons = new List<TapButton>();
         readonly RawImage vignette;
         readonly Image flash;
         GameObject screen;
@@ -126,20 +132,31 @@ namespace FireSafety
             vignette.color = new Color(1f, 1f, 1f, Mathf.Clamp01(strength01));
         }
 
-        /// <summary>True when the screen point is on a visible button (world taps there are ignored).</summary>
-        public bool IsOnButton(Vector2 screenPoint)
+        /// <summary>
+        /// Handles a screen tap on our buttons directly (no EventSystem needed: the XRI AR rig replaces the UI input module).
+        /// Returns true when the tap hit a visible button, so it is not used as a world tap.
+        /// </summary>
+        public bool HandleTap(Vector2 screenPoint)
         {
+            Action hit = null;
+            bool onButton = false;
             for (int i = buttons.Count - 1; i >= 0; i--)
             {
-                RectTransform rt = buttons[i];
+                RectTransform rt = buttons[i].Rect;
                 if (rt == null)
                 {
                     buttons.RemoveAt(i);
                     continue;
                 }
-                if (rt.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(rt, screenPoint, null)) return true;
+                if (rt.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(rt, screenPoint, null))
+                {
+                    onButton = true;
+                    hit = buttons[i].Action;
+                    break;
+                }
             }
-            return false;
+            if (hit != null) hit();
+            return onButton;
         }
 
         // ---------- screens ----------
@@ -220,8 +237,7 @@ namespace FireSafety
             var rowLayout = row.gameObject.AddComponent<LayoutElement>();
             rowLayout.preferredHeight = 110f;
             hudTimer = AbsoluteText(row, "00:00", 64, Color.white, new Vector2(0f, 0f), new Vector2(0.6f, 1f), TextAnchor.MiddleLeft, FontStyle.Bold);
-            var quit = AbsoluteButton(row, VN.QuitButton, Red, new Vector2(0.62f, 0.05f), new Vector2(1f, 0.95f), onQuit);
-            buttons.Add(quit);
+            AbsoluteButton(row, VN.QuitButton, Red, new Vector2(0.62f, 0.05f), new Vector2(1f, 0.95f), onQuit);
             hudHint = Label(top, VN.HintStart, 38, Amber, 110f, FontStyle.Bold);
 
             // Air bar.
@@ -406,15 +422,12 @@ namespace FireSafety
             var rt = NewRect(parent, "Button");
             var img = rt.gameObject.AddComponent<Image>();
             img.color = color;
-            var b = rt.gameObject.AddComponent<UnityEngine.UI.Button>();
-            b.targetGraphic = img;
-            if (onClick != null) b.onClick.AddListener(() => onClick());
-            else b.interactable = false;
+            if (onClick == null) img.color = color * new Color(0.8f, 0.8f, 0.8f, 1f);
             rt.gameObject.AddComponent<LayoutElement>().preferredHeight = Mathf.Max(130f, height);
             var label = AbsoluteText(rt, text, 44, Color.white, Vector2.zero, Vector2.one, TextAnchor.MiddleCenter, FontStyle.Bold);
             label.rectTransform.offsetMin = new Vector2(20f, 6f);
             label.rectTransform.offsetMax = new Vector2(-20f, -6f);
-            buttons.Add(rt);
+            buttons.Add(new TapButton { Rect = rt, Action = onClick });
             return rt;
         }
 
@@ -427,9 +440,7 @@ namespace FireSafety
             rt.offsetMax = Vector2.zero;
             var img = rt.gameObject.AddComponent<Image>();
             img.color = color;
-            var b = rt.gameObject.AddComponent<UnityEngine.UI.Button>();
-            b.targetGraphic = img;
-            if (onClick != null) b.onClick.AddListener(() => onClick());
+            buttons.Add(new TapButton { Rect = rt, Action = onClick });
             AbsoluteText(rt, text, 40, Color.white, Vector2.zero, Vector2.one, TextAnchor.MiddleCenter, FontStyle.Bold);
             return rt;
         }

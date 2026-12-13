@@ -154,7 +154,7 @@ namespace FireSafety
             Pointer pointer = Pointer.current;
             if (pointer == null || !pointer.press.wasPressedThisFrame) return false;
             position = pointer.position.ReadValue();
-            return !ui.IsOnButton(position);
+            return !ui.HandleTap(position);
         }
 
         // ---------- menus ----------
