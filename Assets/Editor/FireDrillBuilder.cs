@@ -220,7 +220,7 @@ public static class FireDrillBuilder
 
         EditorSceneManager.MarkSceneDirty(layout.gameObject.scene);
         Selection.activeGameObject = layout.gameObject;
-        Debug.Log("[FireDrill] Scenario 1 is set up on " + layout.name + ". Save the scene with Cmd+S.");
+        Debug.Log("[FireDrill] Scenario 1 is set up on " + layout.name + ". Save the scene with Ctrl+S / Cmd+S.");
     }
 
     // ---------------------------------------------------------------- helpers

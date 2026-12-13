@@ -1,6 +1,7 @@
 // Đặt file này trong thư mục Assets/Scripts
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.XR.ARFoundation;
 using UnityEngine.XR.ARSubsystems;
 using UnityEngine.InputSystem.EnhancedTouch;
@@ -42,8 +43,14 @@ public class DrillLayout : MonoBehaviour
     void Update()
     {
         if (IsPlaced || Touch.activeTouches.Count == 0) return;
+        if (raycastManager == null || arCamera == null) return;
+
         var touch = Touch.activeTouches[0];
         if (touch.phase != TouchPhase.Began) return;
+
+        // Bỏ qua nếu chạm trúng nút/UI trên màn hình
+        if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject(touch.touchId))
+            return;
 
         if (!raycastManager.Raycast(touch.screenPosition, hits, TrackableType.PlaneWithinPolygon))
             return;
