@@ -78,3 +78,7 @@ crashlytics-build.properties
 *.slnx
 .DS_Store
 .vscode/
+
+# Local device builds
+/[Bb]uild*/
+/*_BackUpThisFolder_ButDontShipItWithYourGame/
