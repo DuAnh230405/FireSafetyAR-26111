@@ -1,0 +1,165 @@
+{
+  "tuning": {
+    "smokeStartFactor": 0.95,
+    "smokeEndFactor": 0.65,
+    "smokeDescentSeconds": 25.0,
+    "airDepletionSeconds": 12.0,
+    "airRefillRatio": 0.1667,
+    "fireRadiusStart": 1.0,
+    "fireRadiusEnd": 1.5,
+    "fireSpreadSeconds": 60.0,
+    "fireCoreRadius": 0.5,
+    "countdownSeconds": 3.0,
+    "assemblyHoldSeconds": 3.0,
+    "timeoutSeconds": 180.0,
+    "passScore": 70.0,
+    "star3Score": 90.0,
+    "star2Score": 80.0,
+    "star1Score": 70.0,
+    "scoreBase": 100.0,
+    "hazardPenalty": 10.0,
+    "wrongActionPenalty": 10.0,
+    "timePenaltyPerSecond": 0.5,
+    "timeGraceSeconds": 90.0,
+    "minRoomLength": 3.0,
+    "maxRoomLength": 8.0,
+    "minStandingHeight": 1.0,
+    "maxStandingHeight": 2.0,
+    "scaleReferenceLength": 5.0,
+    "minRadiusScale": 0.7,
+    "maxRadiusScale": 1.4,
+    "rearmMargin": 0.15,
+    "bagDwellSeconds": 1.5,
+    "reachDistance": 1.6,
+    "returnInsideV": 0.75,
+    "pathSampleInterval": 0.25
+  },
+  "scenarios": [
+    {
+      "id": "classroom_fire",
+      "title": "Kịch bản 1: Cháy trong lớp học",
+      "description": "Đám cháy bùng lên ở cửa A, khói đang lan xuống. Hãy cúi thấp dưới lớp khói, bỏ lại đồ đạc, thoát qua cửa B và đến điểm tập kết.",
+      "enabled": true,
+      "items": [
+        { "id": "bag", "label": "Ba lô", "kind": "Bag", "u": 0.06, "v": 0.3, "extraForwardMeters": 0.0, "radius": 0.45 },
+        { "id": "extinguisher", "label": "Bình chữa cháy", "kind": "Extinguisher", "u": 0.42, "v": 0.18, "extraForwardMeters": 0.0, "radius": 0.0 },
+        { "id": "fire_door_a", "label": "Đám cháy ở cửa A", "kind": "Fire", "u": -0.4, "v": 0.4, "extraForwardMeters": 0.0, "radius": 1.0 },
+        { "id": "smoke_source", "label": "Nguồn khói", "kind": "SmokeSource", "u": -0.4, "v": 0.4, "extraForwardMeters": 0.0, "radius": 1.0 },
+        { "id": "door_a", "label": "Cửa A (đang cháy)", "kind": "DoorA", "u": -0.5, "v": 0.4, "extraForwardMeters": 0.0, "radius": 1.0 },
+        { "id": "desk_1", "label": "Bàn 1", "kind": "Desk", "u": -0.15, "v": 0.5, "extraForwardMeters": 0.0, "radius": 0.0 },
+        { "id": "desk_2", "label": "Bàn 2", "kind": "Desk", "u": 0.22, "v": 0.4, "extraForwardMeters": 0.0, "radius": 0.0 },
+        { "id": "desk_3", "label": "Bàn 3", "kind": "Desk", "u": 0.18, "v": 0.68, "extraForwardMeters": 0.0, "radius": 0.0 },
+        { "id": "door_b", "label": "Cửa B (lối thoát)", "kind": "DoorB", "u": 0.0, "v": 1.0, "extraForwardMeters": 0.0, "radius": 0.8 },
+        { "id": "assembly_point", "label": "Điểm tập kết", "kind": "Assembly", "u": 0.0, "v": 1.0, "extraForwardMeters": 1.5, "radius": 0.8 }
+      ]
+    },
+    {
+      "id": "corridor_smoke",
+      "title": "Kịch bản 2: Khói trong hành lang",
+      "description": "Thoát nạn qua hành lang nhiều khói, tìm lối thoát theo biển chỉ dẫn.",
+      "enabled": false,
+      "items": []
+    }
+  ],
+  "quiz": [
+    {
+      "question": "Vì sao cần cúi thấp người khi di chuyển trong phòng có khói?",
+      "options": [
+        "Không khí sạch và mát hơn nằm sát sàn, còn khói nóng và độc bốc lên cao",
+        "Cúi thấp giúp đi nhanh hơn đứng thẳng",
+        "Chuông báo cháy không phát hiện được người ở gần sàn",
+        "Khói chỉ xuất hiện ở ngang tầm mắt trong 10 giây"
+      ],
+      "correctIndex": 0,
+      "explanation": "Khói nóng bốc lên trần rồi hạ dần xuống. Lớp không khí sát sàn ít khói độc hơn, giúp bạn thở được lâu hơn trên đường thoát."
+    },
+    {
+      "question": "Khi có cháy, bạn nên làm gì với ba lô và đồ đạc cá nhân?",
+      "options": [
+        "Bỏ lại và thoát nạn ngay",
+        "Cất laptop và sách vở rồi mới đi",
+        "Quay lại bàn nếu quên điện thoại",
+        "Giấu đồ dưới gầm bàn gần đám cháy"
+      ],
+      "correctIndex": 0,
+      "explanation": "Mỗi giây đều quý. Dừng lại lấy đồ làm bạn hít thêm khói và có thể bị lửa chặn đường."
+    },
+    {
+      "question": "Cửa A bị lửa và khói dày chặn. Lựa chọn an toàn nhất là gì?",
+      "options": [
+        "Dùng lối thoát còn thông (cửa B)",
+        "Chạy thật nhanh qua đám cháy ở cửa A",
+        "Ở lại trong lớp chờ lửa tắt",
+        "Mở hết cửa sổ rồi ngồi cạnh cửa A"
+      ],
+      "correctIndex": 0,
+      "explanation": "Không bao giờ đi xuyên qua lửa. Hãy chọn lối thoát còn thông và đi theo biển EXIT."
+    },
+    {
+      "question": "Sau khi thoát ra qua cửa B, bạn cần đi đâu?",
+      "options": [
+        "Đến thẳng điểm tập kết đã quy định",
+        "Đứng ngay ngoài cửa để xem đám cháy",
+        "Quay vào kiểm tra các phòng khác",
+        "Đi thang máy xuống tầng trệt"
+      ],
+      "correctIndex": 0,
+      "explanation": "Tại điểm tập kết, người phụ trách điểm danh để biết còn ai kẹt lại bên trong."
+    },
+    {
+      "question": "Mối nguy hiểm lớn nhất và đến sớm nhất trong phần lớn các vụ cháy trong nhà là gì?",
+      "options": [
+        "Khói độc và thiếu oxy",
+        "Biển báo thoát hiểm phát sáng",
+        "Tiếng chuông báo cháy quá to",
+        "Không khí mát gần sàn"
+      ],
+      "correctIndex": 0,
+      "explanation": "Phần lớn nạn nhân trong các vụ cháy bị ngạt khói trước khi bị lửa chạm tới."
+    },
+    {
+      "question": "Bạn nên ở lại điểm tập kết đến khi nào?",
+      "options": [
+        "Đến khi lực lượng chức năng hoặc người phụ trách điểm danh đủ và cho phép",
+        "Đứng 3 giây rồi quay lại tòa nhà",
+        "Chỉ đến khi chuông báo cháy tắt",
+        "Rời đi ngay trước khi điểm danh"
+      ],
+      "correctIndex": 0,
+      "explanation": "Rời điểm tập kết khi chưa điểm danh khiến lực lượng cứu hộ tưởng bạn còn mắc kẹt bên trong."
+    },
+    {
+      "question": "Khi thoát nạn qua cầu thang và hành lang, bạn cần tránh điều gì?",
+      "options": [
+        "Đi thang máy hoặc dừng lại lấy đồ đạc",
+        "Đi theo biển EXIT phát sáng",
+        "Cúi thấp dưới lớp khói",
+        "Bình tĩnh đi về lối thoát gần nhất"
+      ],
+      "correctIndex": 0,
+      "explanation": "Thang máy có thể mất điện hoặc mở ra đúng tầng đang cháy. Luôn dùng cầu thang bộ."
+    },
+    {
+      "question": "Đám cháy đã lan rộng và khói dày, gần bạn có bình chữa cháy. Bạn nên làm gì?",
+      "options": [
+        "Không tự dập, ưu tiên thoát nạn và báo cho người có trách nhiệm",
+        "Lấy bình chữa cháy và tiến thẳng vào đám cháy",
+        "Đứng chờ người khác dập lửa",
+        "Dùng nước tạt vào đám cháy"
+      ],
+      "correctIndex": 0,
+      "explanation": "Bình chữa cháy chỉ dùng cho đám cháy nhỏ mới phát sinh, khi bạn đã được hướng dẫn và có lối thoát sau lưng. Đám cháy lớn thì phải thoát ngay."
+    },
+    {
+      "question": "Số điện thoại báo cháy ở Việt Nam là số nào?",
+      "options": [
+        "114",
+        "113",
+        "115",
+        "116"
+      ],
+      "correctIndex": 0,
+      "explanation": "114 là số của lực lượng Cảnh sát PCCC và cứu nạn cứu hộ. 113 là công an, 115 là cấp cứu y tế."
+    }
+  ]
+}
