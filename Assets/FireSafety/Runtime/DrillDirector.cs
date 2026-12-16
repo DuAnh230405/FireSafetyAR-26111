@@ -13,6 +13,7 @@ namespace FireSafety
         Scan,
         CalibrateStart,
         CalibrateEnd,
+        MarkOpenings,
         Countdown,
         Drill,
         Result,
@@ -21,13 +22,15 @@ namespace FireSafety
     }
 
     /// <summary>
+    /// Runs the drills. This file holds the shared flow and scenario 1; DrillDirector.BlockedExit.cs holds the
+    /// "only exit blocked" scenario (it replaces calibration with marking the real door and windows).
     /// Scenario 1 "Fire in the classroom": the learner evacuates physically in a real room.
     /// Flow: Home -> Scenario menu -> Scan floor -> Calibrate S and E -> Countdown -> Drill -> Result -> Quiz -> Summary.
     /// Decision points during the drill are physical actions: stay low under the smoke, avoid the fire and burning Door A,
     /// leave the backpack, do not grab the extinguisher for a spreading fire, exit through Door B, do not go back inside,
     /// and hold at the assembly point.
     /// </summary>
-    public sealed class DrillDirector : MonoBehaviour
+    public sealed partial class DrillDirector : MonoBehaviour
     {
         [Header("Data")]
         public TextAsset scenarioJson;
@@ -139,11 +142,15 @@ namespace FireSafety
                 case DrillPhase.CalibrateEnd:
                     if (tapped) TapCalibrateEnd(tap);
                     break;
+                case DrillPhase.MarkOpenings:
+                    if (tapped) TapMarkOpening(tap);
+                    break;
                 case DrillPhase.Countdown:
                     UpdateCountdown(dt);
                     break;
                 case DrillPhase.Drill:
-                    UpdateDrill(dt, tapped, tap);
+                    if (BlockedMode) UpdateBlockedDrill(dt);
+                    else UpdateDrill(dt, tapped, tap);
                     break;
             }
         }
@@ -163,6 +170,7 @@ namespace FireSafety
         {
             ClearStage();
             ClearMarkers();
+            ClearBlocked();
             sound.StopAll();
             SetPlanesVisible(true);
             phase = DrillPhase.Home;
@@ -188,6 +196,7 @@ namespace FireSafety
         {
             phase = DrillPhase.Scan;
             floorFound = false;
+            SetPlaneDetection();
             SetPlanesVisible(true);
             ui.ShowInstruction(VN.ScanTitle, VN.ScanBody, GoHome);
         }
@@ -200,7 +209,7 @@ namespace FireSafety
                 floorFound = found;
                 ui.SetInstruction(found ? VN.ScanReady : VN.ScanBody, null);
             }
-            if (found && tapped) GoCalibrateStart();
+            if (found && tapped) GoAfterScan();
         }
 
         void GoCalibrateStart()
@@ -367,6 +376,11 @@ namespace FireSafety
 
         void StartDrill()
         {
+            if (BlockedMode)
+            {
+                StartBlockedDrill();
+                return;
+            }
             phase = DrillPhase.Drill;
             stats.Reset();
             SetPlanesVisible(false);
@@ -628,7 +642,7 @@ namespace FireSafety
         void Retry()
         {
             LogResult(0, 0);
-            GoCalibrateStart();
+            RestartScenario();
         }
 
         void LeaveToHome()
@@ -637,15 +651,18 @@ namespace FireSafety
             GoHome();
         }
 
+        /// <summary>The scenario's own debrief questions, or the shared ones when it has none.</summary>
+        QuizQuestion[] ActiveQuiz => scenario != null && scenario.quiz != null && scenario.quiz.Length > 0 ? scenario.quiz : db.quiz;
+
         void StartQuiz()
         {
-            if (db.quiz.Length == 0)
+            if (ActiveQuiz.Length == 0)
             {
                 ShowQuizSummary();
                 return;
             }
             phase = DrillPhase.Quiz;
-            quizOrder = Shuffled(db.quiz.Length);
+            quizOrder = Shuffled(ActiveQuiz.Length);
             quizIndex = 0;
             quizCorrect = 0;
             ShowQuestion();
@@ -653,7 +670,7 @@ namespace FireSafety
 
         void ShowQuestion()
         {
-            QuizQuestion q = db.quiz[quizOrder[quizIndex]];
+            QuizQuestion q = ActiveQuiz[quizOrder[quizIndex]];
             optionOrder = Shuffled(q.options.Length);
             var shown = new string[q.options.Length];
             for (int i = 0; i < shown.Length; i++) shown[i] = q.options[optionOrder[i]];
@@ -662,7 +679,7 @@ namespace FireSafety
 
         void OnAnswer(int shownIndex)
         {
-            QuizQuestion q = db.quiz[quizOrder[quizIndex]];
+            QuizQuestion q = ActiveQuiz[quizOrder[quizIndex]];
             bool correct = optionOrder[shownIndex] == q.correctIndex;
             if (correct) quizCorrect++;
             bool last = quizIndex >= quizOrder.Length - 1;
@@ -686,7 +703,7 @@ namespace FireSafety
             phase = DrillPhase.QuizSummary;
             int total = quizOrder != null ? quizOrder.Length : 0;
             LogResult(quizCorrect, total);
-            ui.ShowQuizSummary(quizCorrect, total, GoCalibrateStart, GoHome);
+            ui.ShowQuizSummary(quizCorrect, total, RestartScenario, GoHome);
         }
 
         int[] Shuffled(int n)
@@ -707,6 +724,7 @@ namespace FireSafety
 
         void ApplyEmission()
         {
+            ApplyBlockedEmission();
             if (stage == null) return;
             if (stage.Fire != null) stage.Fire.SetEmissionScale(stats.EmissionScale);
             if (stage.Smoke != null) stage.Smoke.SetEmissionScale(stats.EmissionScale);

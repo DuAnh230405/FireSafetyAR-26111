@@ -64,7 +64,7 @@
       "id": "blocked_exit",
       "title": "Kịch bản 3: Lối thoát duy nhất bị chặn",
       "description": "Lửa bùng lên ngoài hành lang, chặn cửa duy nhất của lớp học tầng 4. Không mở cửa nóng, chèn khe cửa, đóng cửa sổ phía hành lang, ra cửa sổ phía bãi đỗ xe ra hiệu và gọi 114.",
-      "enabled": false,
+      "enabled": true,
       "items": [
         { "id": "main_door", "label": "Cửa chính (cạnh bục giảng)", "kind": "MainDoor", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 1.2, "z": 0.0, "width": 0.9, "depth": 0.0, "bottom": 0.0, "height": 2.1 },
         { "id": "corridor_window_1", "label": "Cửa sổ hành lang 1", "kind": "CorridorWindow", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 3.2, "z": 0.0, "width": 1.2, "depth": 0.0, "bottom": 1.3, "height": 0.9 },

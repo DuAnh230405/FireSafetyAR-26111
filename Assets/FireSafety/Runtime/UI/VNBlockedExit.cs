@@ -60,6 +60,50 @@ namespace FireSafety
         public const string Controls = "WASD: đi   Chuột phải + kéo: nhìn   C: cúi/đứng   Q/E: hạ/nâng máy   F (giữ): hành động   O: mở cửa   X: trèo ra   T: gọi điện   G: dẫn đường   R: chơi lại";
         public const string Restart = "Bấm R để chơi lại";
 
+        // Marking the openings in the real room (AR).
+        public const string MarkDoorTitle = "Bước 1/2 – Cửa chính";
+        public const string MarkDoorBody = "Đứng trong lớp, hướng camera vào cửa chính và chạm vào SÀN ngay ngưỡng cửa.";
+        public const string MarkWindowsTitle = "Bước 2/2 – Các cửa sổ";
+        public const string MarkWindowsBody = "Chạm vào MÉP DƯỚI từng cửa sổ, cả dãy phía hành lang và dãy phía bãi đỗ xe. Bấm XONG khi đã đánh dấu đủ.";
+        public const string MarkCountFormat = "Đã đánh dấu: 1 cửa chính · {0} cửa sổ hành lang · {1} cửa sổ phía ngoài";
+        public const string MarkNoHit = "Chưa bắt được tường hay sàn ở đó. Lia máy chậm quanh khung cửa rồi chạm lại.";
+        public const string MarkDoorTooHighFormat = "Điểm chạm cao {0:0.00} m so với sàn, giống cửa sổ. Hãy chạm vào sàn ngay ngưỡng cửa chính.";
+        public const string MarkLooksLikeDoorFormat = "Mép dưới chỉ {0:0.00} m, giống cửa ra vào. Hãy chạm vào mép dưới một cửa sổ.";
+        public const string MarkUnknownFormat = "Mép dưới {0:0.00} m: chưa rõ là cửa hay cửa sổ. Hãy chạm đúng mép dưới khung cửa sổ.";
+        public const string MarkTooClose = "Chỗ này đã được đánh dấu rồi.";
+        public const string MarkAddedFormat = "Đã thêm: {0}";
+        public const string MarkNeedOutside = "Cần ít nhất 1 cửa sổ phía bãi đỗ xe để ra hiệu.";
+        public const string OpeningDoor = "Cửa chính";
+        public const string OpeningCorridor = "Cửa sổ phía hành lang";
+        public const string OpeningOutside = "Cửa sổ phía bãi đỗ xe";
+        public const string BottomFormat = " (mép dưới {0:0.00} m)";
+        public const string MarkDoneButton = "XONG – BẮT ĐẦU";
+        public const string MarkUndoButton = "Xóa điểm vừa chạm";
+        public const string MarkerDoor = "CỬA CHÍNH";
+        public const string MarkerCorridor = "HÀNH LANG";
+        public const string MarkerOutside = "BÃI ĐỖ XE";
+
+        // Phone keypad.
+        public const string KeypadCall = "GỌI";
+        public const string KeypadDelete = "Xóa";
+        public const string KeypadClose = "Đóng";
+        public const string KeypadEmpty = "Nhập số…";
+
+        /// <summary>The standing hint shown when no timed message is up.</summary>
+        public static string StandingHint(BlockedExitDrill d, BlockedExitTuning rules)
+        {
+            if (d.Signaled && d.Called)
+            {
+                if (!d.NearOutsideWindow) return BackToWindow;
+                int left = (int)System.Math.Ceiling(System.Math.Max(0f, rules.rescueWaitSeconds - d.RescueSeconds));
+                return string.Format(WaitFormat, left);
+            }
+            if (!d.Revealed) return GoToDoor;
+            if (!d.DoorSealed) return d.NearDoor ? SealNow : BackToDoor;
+            if (d.OpenCorridorWindows > 0) return string.Format(CloseWindowsFormat, d.OpenCorridorWindows);
+            return GoToOutsideWindow;
+        }
+
         public static string Good(BlockedExitGood g)
         {
             switch (g)

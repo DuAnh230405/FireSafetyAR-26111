@@ -23,6 +23,14 @@ namespace FireSafety
             if (bottom >= t.windowMinBottom) return sameWallAsDoor ? OpeningType.CorridorWindow : OpeningType.OutsideWindow;
             return OpeningType.Unknown;
         }
+
+        /// <summary>Same rule when only the lower edge was measured (one tap on the AR wall): a lower edge at the floor is a door.</summary>
+        public static OpeningType ClassifyByBottom(float bottom, bool sameWallAsDoor, BlockedExitTuning t)
+        {
+            if (bottom <= t.doorMaxBottom) return OpeningType.Door;
+            if (bottom >= t.windowMinBottom) return sameWallAsDoor ? OpeningType.CorridorWindow : OpeningType.OutsideWindow;
+            return OpeningType.Unknown;
+        }
     }
 
     /// <summary>A point on the floor, in metres (x = right, z = forward of whatever frame the caller uses).</summary>

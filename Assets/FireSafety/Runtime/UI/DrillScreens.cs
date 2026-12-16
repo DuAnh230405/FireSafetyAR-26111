@@ -17,6 +17,26 @@ namespace FireSafety
         }
     }
 
+    /// <summary>A context button on the action HUD: a tap button, or a hold button whose progress fills from the left.</summary>
+    public struct HudAction
+    {
+        public string Id;
+        public string Text;
+        public Color Color;
+        public bool Hold;
+        public Action OnTap;
+
+        public static HudAction Tap(string id, string text, Color color, Action onTap)
+        {
+            return new HudAction { Id = id, Text = text, Color = color, Hold = false, OnTap = onTap };
+        }
+
+        public static HudAction HoldButton(string id, string text, Color color)
+        {
+            return new HudAction { Id = id, Text = text, Color = color, Hold = true, OnTap = null };
+        }
+    }
+
     public sealed class DrillResult
     {
         public bool Passed;
@@ -77,6 +97,27 @@ namespace FireSafety
         Text hudPerf;
         RectTransform airFill;
         Image airFillImage;
+
+        // Action HUD (blocked-exit scenario): context buttons, hold progress and the phone keypad.
+        sealed class HoldButtonRef
+        {
+            public string Id;
+            public RectTransform Rect;
+            public RectTransform Fill;
+        }
+
+        RectTransform actionPanel;
+        string actionKey;
+        readonly List<GameObject> actionObjects = new List<GameObject>();
+        readonly List<HoldButtonRef> holdButtons = new List<HoldButtonRef>();
+        GameObject keypad;
+        Text keypadDisplay;
+        string keypadBuffer = string.Empty;
+
+        public static readonly Color ActionBlue = Blue;
+        public static readonly Color ActionRed = Red;
+        public static readonly Color ActionGreen = Green;
+        public static readonly Color ActionGrey = Grey;
 
         // Instruction references (scan / calibration).
         Text instructionBody;
@@ -230,6 +271,17 @@ namespace FireSafety
 
         public void ShowHud(Action onQuit)
         {
+            BuildHud(onQuit, false);
+        }
+
+        /// <summary>The HUD plus a panel of context buttons above the bottom row (blocked-exit scenario).</summary>
+        public void ShowActionHud(Action onQuit)
+        {
+            BuildHud(onQuit, true);
+        }
+
+        void BuildHud(Action onQuit, bool withActions)
+        {
             var col = NewScreen(new Color(0f, 0f, 0f, 0f), 30f, 12f);
 
             var top = NewCard(col, 250f);
@@ -254,6 +306,18 @@ namespace FireSafety
             AbsoluteText(airRow, VN.AirLabel, 34, Color.white, Vector2.zero, Vector2.one, TextAnchor.MiddleCenter, FontStyle.Bold);
 
             Spacer(col, 1f);
+            if (withActions)
+            {
+                actionPanel = NewRect(col, "Actions");
+                actionPanel.gameObject.AddComponent<LayoutElement>().preferredHeight = 620f;
+                var layout = actionPanel.gameObject.AddComponent<VerticalLayoutGroup>();
+                layout.spacing = 14f;
+                layout.childAlignment = TextAnchor.LowerCenter;
+                layout.childControlWidth = true;
+                layout.childControlHeight = true;
+                layout.childForceExpandWidth = true;
+                layout.childForceExpandHeight = false;
+            }
             var bottom = NewRect(col, "Bottom");
             bottom.gameObject.AddComponent<LayoutElement>().preferredHeight = 60f;
             hudFps = AbsoluteText(bottom, "FPS --", 28, new Color(0.6f, 1f, 0.6f, 0.8f), Vector2.zero, new Vector2(0.5f, 1f), TextAnchor.MiddleLeft, FontStyle.Normal);
@@ -271,6 +335,166 @@ namespace FireSafety
             if (hudFps.text != fps) hudFps.text = fps;
             string perf = perfMode ? VN.PerformanceMode : string.Empty;
             if (hudPerf.text != perf) hudPerf.text = perf;
+        }
+
+        /// <summary>Rebuilds the context buttons when <paramref name="key"/> changes (so buttons are not rebuilt every frame).</summary>
+        public void SetActions(List<HudAction> actions, string key)
+        {
+            if (actionPanel == null || key == actionKey) return;
+            actionKey = key;
+            foreach (var go in actionObjects)
+            {
+                if (go == null) continue;
+                go.SetActive(false);
+                UnityEngine.Object.Destroy(go);
+            }
+            actionObjects.Clear();
+            holdButtons.Clear();
+
+            foreach (var a in actions)
+            {
+                var action = a;
+                RectTransform rt = Button(actionPanel, a.Text, a.Color, 130f, a.Hold ? null : a.OnTap);
+                rt.GetComponent<Image>().color = a.Color;
+                var txt = rt.GetComponentInChildren<Text>();
+                txt.fontSize = 40;
+                actionObjects.Add(rt.gameObject);
+                if (!action.Hold) continue;
+
+                var fill = NewImage(rt, "HoldFill", new Color(1f, 1f, 1f, 0.3f)).rectTransform;
+                fill.SetAsFirstSibling();
+                fill.anchorMax = new Vector2(0f, 1f);
+                holdButtons.Add(new HoldButtonRef { Id = action.Id, Rect = rt, Fill = fill });
+            }
+        }
+
+        /// <summary>Id of the hold button under the finger, or null. Ignored while the keypad is open.</summary>
+        public string HeldActionId(Vector2 screenPoint)
+        {
+            if (keypad != null) return null;
+            foreach (var h in holdButtons)
+            {
+                if (h.Rect == null || !h.Rect.gameObject.activeInHierarchy) continue;
+                if (RectTransformUtility.RectangleContainsScreenPoint(h.Rect, screenPoint, null)) return h.Id;
+            }
+            return null;
+        }
+
+        public void SetHoldProgress(string heldId, float progress01)
+        {
+            foreach (var h in holdButtons)
+            {
+                if (h.Fill == null) continue;
+                float p = h.Id == heldId ? Mathf.Clamp01(progress01) : 0f;
+                h.Fill.anchorMax = new Vector2(p, 1f);
+            }
+        }
+
+        public bool KeypadOpen => keypad != null;
+
+        /// <summary>Phone keypad over the HUD: digits, delete, call, close. <paramref name="onDial"/> gets the typed number.</summary>
+        public void ShowKeypad(Action<string> onDial)
+        {
+            if (screen == null || keypad != null) return;
+            keypadBuffer = string.Empty;
+            var rootRt = NewRect(screen.transform, "Keypad");
+            Stretch(rootRt);
+            keypad = rootRt.gameObject;
+            var bg = NewImage(rootRt, "Dim", new Color(0f, 0f, 0f, 0.6f));
+            Stretch(bg.rectTransform);
+
+            var card = NewRect(rootRt, "Card");
+            card.anchorMin = new Vector2(0.06f, 0.12f);
+            card.anchorMax = new Vector2(0.94f, 0.8f);
+            card.offsetMin = Vector2.zero;
+            card.offsetMax = Vector2.zero;
+            var cardImg = card.gameObject.AddComponent<Image>();
+            cardImg.color = Dark;
+            cardImg.raycastTarget = false;
+            var col = card.gameObject.AddComponent<VerticalLayoutGroup>();
+            col.padding = new RectOffset(30, 30, 30, 30);
+            col.spacing = 18f;
+            col.childControlWidth = true;
+            col.childControlHeight = true;
+            col.childForceExpandWidth = true;
+            col.childForceExpandHeight = false;
+
+            keypadDisplay = Label(card, VNBlockedExit.KeypadEmpty, 80, Color.white, 140f, FontStyle.Bold);
+
+            var gridRt = NewRect(card, "Grid");
+            gridRt.gameObject.AddComponent<LayoutElement>().preferredHeight = 4f * 150f + 3f * 18f;
+            var grid = gridRt.gameObject.AddComponent<GridLayoutGroup>();
+            grid.cellSize = new Vector2(270f, 150f);
+            grid.spacing = new Vector2(18f, 18f);
+            grid.childAlignment = TextAnchor.UpperCenter;
+            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            grid.constraintCount = 3;
+
+            string[] keys = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "del", "0", "call" };
+            foreach (var k in keys)
+            {
+                string key = k;
+                if (key == "del")
+                {
+                    Button(gridRt, VNBlockedExit.KeypadDelete, Grey, 150f, () =>
+                    {
+                        if (keypadBuffer.Length > 0) keypadBuffer = keypadBuffer.Substring(0, keypadBuffer.Length - 1);
+                        RefreshKeypad();
+                    });
+                }
+                else if (key == "call")
+                {
+                    Button(gridRt, VNBlockedExit.KeypadCall, Green, 150f, () =>
+                    {
+                        string number = keypadBuffer;
+                        keypadBuffer = string.Empty;
+                        RefreshKeypad();
+                        if (number.Length > 0 && onDial != null) onDial(number);
+                    });
+                }
+                else
+                {
+                    Button(gridRt, key, Blue, 150f, () =>
+                    {
+                        if (keypadBuffer.Length < 6) keypadBuffer += key;
+                        RefreshKeypad();
+                    });
+                }
+            }
+            Button(card, VNBlockedExit.KeypadClose, Grey, 120f, HideKeypad);
+        }
+
+        public void HideKeypad()
+        {
+            if (keypad == null) return;
+            keypad.SetActive(false);
+            UnityEngine.Object.Destroy(keypad);
+            keypad = null;
+            keypadDisplay = null;
+            keypadBuffer = string.Empty;
+        }
+
+        void RefreshKeypad()
+        {
+            if (keypadDisplay != null) keypadDisplay.text = keypadBuffer.Length > 0 ? keypadBuffer : VNBlockedExit.KeypadEmpty;
+        }
+
+        /// <summary>Instruction card with extra buttons under it (the first one green when it can be pressed, the others grey).</summary>
+        public void ShowInstructionWithButtons(string title, string body, string note, Action onQuit, params (string text, Action action)[] extra)
+        {
+            var col = NewScreen(new Color(0f, 0f, 0f, 0f), 40f, 16f);
+            var card = NewCard(col, 520f);
+            Label(card, title, 48, Color.white, 80f, FontStyle.Bold);
+            instructionBody = Label(card, body, 34, new Color(0.9f, 0.92f, 0.95f), 200f, FontStyle.Normal);
+            Label(card, note ?? string.Empty, 32, new Color(0.6f, 0.9f, 1f), 80f, FontStyle.Normal);
+            instructionError = Label(card, string.Empty, 32, Amber, 100f, FontStyle.Bold);
+            Spacer(col, 1f);
+            for (int i = 0; i < extra.Length; i++)
+            {
+                Color c = i == 0 ? (extra[i].action != null ? Green : Grey) : Grey;
+                Button(col, extra[i].text, c, 130f, extra[i].action);
+            }
+            if (onQuit != null) Button(col, VN.QuitButton, Grey, 110f, onQuit);
         }
 
         public void ShowResult(DrillResult r, Action onQuiz, Action onRetry, Action onHome)
@@ -341,6 +565,13 @@ namespace FireSafety
             if (screen != null) UnityEngine.Object.Destroy(screen);
             screen = null;
             buttons.Clear();
+            actionPanel = null;
+            actionKey = null;
+            actionObjects.Clear();
+            holdButtons.Clear();
+            keypad = null;
+            keypadDisplay = null;
+            keypadBuffer = string.Empty;
             hudTimer = null;
             hudHint = null;
             hudFps = null;

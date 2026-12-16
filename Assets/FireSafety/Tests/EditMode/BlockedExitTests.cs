@@ -68,6 +68,16 @@ namespace FireSafety.Tests
         }
 
         [Test]
+        public void ClassifierByBottomOnly_ForOneTapMarking()
+        {
+            var t = new BlockedExitTuning();
+            Assert.AreEqual(OpeningType.Door, OpeningClassifier.ClassifyByBottom(0.03f, true, t));
+            Assert.AreEqual(OpeningType.CorridorWindow, OpeningClassifier.ClassifyByBottom(1.25f, true, t));
+            Assert.AreEqual(OpeningType.OutsideWindow, OpeningClassifier.ClassifyByBottom(0.92f, false, t));
+            Assert.AreEqual(OpeningType.Unknown, OpeningClassifier.ClassifyByBottom(0.3f, false, t));
+        }
+
+        [Test]
         public void FireShowsAfterEightSeconds_OrNearTheDoor()
         {
             var d = NewDrill();
