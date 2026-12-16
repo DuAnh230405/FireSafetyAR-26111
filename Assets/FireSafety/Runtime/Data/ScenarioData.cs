@@ -64,6 +64,14 @@ namespace FireSafety
         public float v;
         public float extraForwardMeters;
         public float radius;
+
+        [Header("Fixed-room scenarios (metres from the room corner, x along the corridor wall, z into the room)")]
+        public float x;
+        public float z;
+        public float width;
+        public float depth;
+        public float bottom;
+        public float height;
     }
 
     [Serializable]
@@ -75,6 +83,16 @@ namespace FireSafety
         public bool enabled;
         public ScenarioItem[] items = new ScenarioItem[0];
 
+        /// <summary>Fixed-room scenarios only: room size in metres (width along the corridor wall, depth into the room).</summary>
+        public float roomWidth;
+        public float roomDepth;
+
+        /// <summary>Rules of the "only exit blocked" scenario; unused by the others.</summary>
+        public BlockedExitTuning blockedExit = new BlockedExitTuning();
+
+        /// <summary>Debrief questions for this scenario. Empty = use the shared quiz of the database.</summary>
+        public QuizQuestion[] quiz = new QuizQuestion[0];
+
         public ScenarioItem FindKind(string kind)
         {
             if (items == null) return null;
@@ -83,6 +101,17 @@ namespace FireSafety
                 if (items[i] != null && items[i].kind == kind) return items[i];
             }
             return null;
+        }
+
+        public int CountKind(string kind)
+        {
+            int n = 0;
+            if (items == null) return 0;
+            for (int i = 0; i < items.Length; i++)
+            {
+                if (items[i] != null && items[i].kind == kind) n++;
+            }
+            return n;
         }
     }
 
@@ -110,6 +139,14 @@ namespace FireSafety
             if (db.tuning == null) db.tuning = new DrillTuning();
             if (db.scenarios == null) db.scenarios = new ScenarioDefinition[0];
             if (db.quiz == null) db.quiz = new QuizQuestion[0];
+            for (int i = 0; i < db.scenarios.Length; i++)
+            {
+                var s = db.scenarios[i];
+                if (s == null) continue;
+                if (s.items == null) s.items = new ScenarioItem[0];
+                if (s.quiz == null) s.quiz = new QuizQuestion[0];
+                if (s.blockedExit == null) s.blockedExit = new BlockedExitTuning();
+            }
             return db;
         }
 
@@ -134,5 +171,11 @@ namespace FireSafety
         public const string DoorB = "DoorB";
         public const string Assembly = "Assembly";
         public const string Extinguisher = "Extinguisher";
+
+        // "Only exit blocked" scenario (fixed room, positions in metres).
+        public const string MainDoor = "MainDoor";
+        public const string CorridorWindow = "CorridorWindow";
+        public const string OutsideWindow = "OutsideWindow";
+        public const string Lectern = "Lectern";
     }
 }

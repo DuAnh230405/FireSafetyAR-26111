@@ -127,7 +127,7 @@ namespace FireSafety.EditorTools
             return origin;
         }
 
-        static void FillKit(DrillVisualKit kit)
+        internal static void FillKit(DrillVisualKit kit)
         {
             kit.firePrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Prefab_Fire.prefab");
             kit.smokePrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Prefab_Smoke.prefab");

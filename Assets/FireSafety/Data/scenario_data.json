@@ -59,6 +59,115 @@
       "description": "Thoát nạn qua hành lang nhiều khói, tìm lối thoát theo biển chỉ dẫn.",
       "enabled": false,
       "items": []
+    },
+    {
+      "id": "blocked_exit",
+      "title": "Kịch bản 3: Lối thoát duy nhất bị chặn",
+      "description": "Lửa bùng lên ngoài hành lang, chặn cửa duy nhất của lớp học tầng 4. Không mở cửa nóng, chèn khe cửa, đóng cửa sổ phía hành lang, ra cửa sổ phía bãi đỗ xe ra hiệu và gọi 114.",
+      "enabled": false,
+      "items": [
+        { "id": "main_door", "label": "Cửa chính (cạnh bục giảng)", "kind": "MainDoor", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 1.2, "z": 0.0, "width": 0.9, "depth": 0.0, "bottom": 0.0, "height": 2.1 },
+        { "id": "corridor_window_1", "label": "Cửa sổ hành lang 1", "kind": "CorridorWindow", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 3.2, "z": 0.0, "width": 1.2, "depth": 0.0, "bottom": 1.3, "height": 0.9 },
+        { "id": "corridor_window_2", "label": "Cửa sổ hành lang 2", "kind": "CorridorWindow", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 5.0, "z": 0.0, "width": 1.2, "depth": 0.0, "bottom": 1.3, "height": 0.9 },
+        { "id": "corridor_window_3", "label": "Cửa sổ hành lang 3", "kind": "CorridorWindow", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 6.8, "z": 0.0, "width": 1.2, "depth": 0.0, "bottom": 1.3, "height": 0.9 },
+        { "id": "outside_window_1", "label": "Cửa sổ bãi đỗ xe 1", "kind": "OutsideWindow", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 1.6, "z": 6.5, "width": 1.2, "depth": 0.0, "bottom": 0.9, "height": 1.4 },
+        { "id": "outside_window_2", "label": "Cửa sổ bãi đỗ xe 2", "kind": "OutsideWindow", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 3.4, "z": 6.5, "width": 1.2, "depth": 0.0, "bottom": 0.9, "height": 1.4 },
+        { "id": "outside_window_3", "label": "Cửa sổ bãi đỗ xe 3", "kind": "OutsideWindow", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 5.2, "z": 6.5, "width": 1.2, "depth": 0.0, "bottom": 0.9, "height": 1.4 },
+        { "id": "outside_window_4", "label": "Cửa sổ bãi đỗ xe 4", "kind": "OutsideWindow", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 7.0, "z": 6.5, "width": 1.2, "depth": 0.0, "bottom": 0.9, "height": 1.4 },
+        { "id": "lectern", "label": "Bục giảng", "kind": "Lectern", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 1.0, "z": 1.6, "width": 1.0, "depth": 0.8, "bottom": 0.0, "height": 1.0 },
+        { "id": "desk_1", "label": "Bàn 1", "kind": "Desk", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 2.7, "z": 1.9, "width": 1.0, "depth": 0.5, "bottom": 0.0, "height": 0.75 },
+        { "id": "desk_2", "label": "Bàn 2", "kind": "Desk", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 3.8, "z": 1.9, "width": 1.0, "depth": 0.5, "bottom": 0.0, "height": 0.75 },
+        { "id": "desk_3", "label": "Bàn 3", "kind": "Desk", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 4.9, "z": 1.9, "width": 1.0, "depth": 0.5, "bottom": 0.0, "height": 0.75 },
+        { "id": "desk_4", "label": "Bàn 4", "kind": "Desk", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 6.0, "z": 1.9, "width": 1.0, "depth": 0.5, "bottom": 0.0, "height": 0.75 },
+        { "id": "desk_5", "label": "Bàn 5", "kind": "Desk", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 7.1, "z": 1.9, "width": 1.0, "depth": 0.5, "bottom": 0.0, "height": 0.75 },
+        { "id": "desk_6", "label": "Bàn 6", "kind": "Desk", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 2.7, "z": 4.6, "width": 1.0, "depth": 0.5, "bottom": 0.0, "height": 0.75 },
+        { "id": "desk_7", "label": "Bàn 7", "kind": "Desk", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 3.8, "z": 4.6, "width": 1.0, "depth": 0.5, "bottom": 0.0, "height": 0.75 },
+        { "id": "desk_8", "label": "Bàn 8", "kind": "Desk", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 4.9, "z": 4.6, "width": 1.0, "depth": 0.5, "bottom": 0.0, "height": 0.75 },
+        { "id": "desk_9", "label": "Bàn 9", "kind": "Desk", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 6.0, "z": 4.6, "width": 1.0, "depth": 0.5, "bottom": 0.0, "height": 0.75 },
+        { "id": "desk_10", "label": "Bàn 10", "kind": "Desk", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 7.1, "z": 4.6, "width": 1.0, "depth": 0.5, "bottom": 0.0, "height": 0.75 }
+      ],
+      "roomWidth": 8.0,
+      "roomDepth": 6.5,
+      "blockedExit": {
+        "doorMaxBottom": 0.1,
+        "doorMinHeight": 1.8,
+        "windowMinBottom": 0.5,
+        "revealSeconds": 8.0,
+        "revealDistance": 1.5,
+        "doorReach": 0.8,
+        "corridorWindowReach": 0.8,
+        "outsideWindowReach": 0.9,
+        "standOffWall": 0.5,
+        "testHoldSeconds": 2.0,
+        "sealHoldSeconds": 3.0,
+        "closeWindowHoldSeconds": 1.5,
+        "signalHoldSeconds": 3.0,
+        "rescueWaitSeconds": 5.0,
+        "smokeStartFactor": 1.0,
+        "smokeEndFactor": 0.6,
+        "smokeLeakSeconds": 60.0,
+        "leakDoorOpenGap": 0.5,
+        "leakDoorSealed": 0.12,
+        "leakPerCorridorWindow": 0.12,
+        "emergencyNumber": "114"
+      },
+      "quiz": [
+        {
+          "question": "Cửa duy nhất của lớp bị nóng, khói lọt vào. Bạn nên làm gì?",
+          "options": [
+            "Không mở, chèn khe cửa, ra cửa sổ ra hiệu và gọi 114",
+            "Mở cửa chạy thật nhanh qua hành lang",
+            "Trèo qua cửa sổ ra ngoài",
+            "Trốn dưới gầm bàn và chờ"
+          ],
+          "correctIndex": 0,
+          "explanation": "Lửa ở ngay sau cánh cửa nóng. Ở lại trong phòng, chặn khói và báo vị trí cho lực lượng cứu hộ là an toàn nhất."
+        },
+        {
+          "question": "Trước khi mở một cánh cửa khi có cháy, nên làm gì?",
+          "options": [
+            "Thử độ nóng của cửa và tay nắm bằng mu bàn tay",
+            "Mở thật nhanh",
+            "Đạp mạnh vào cửa",
+            "Nhìn qua lỗ khóa"
+          ],
+          "correctIndex": 0,
+          "explanation": "Mu bàn tay cảm nhận nhiệt mà không bị bỏng lòng bàn tay. Cửa nóng nghĩa là có lửa phía sau, không được mở."
+        },
+        {
+          "question": "Vì sao cần đóng các cửa sổ phía hành lang?",
+          "options": [
+            "Để khói từ hành lang không tràn vào lớp",
+            "Để phòng tối hơn",
+            "Để giữ ấm",
+            "Không cần đóng"
+          ],
+          "correctIndex": 0,
+          "explanation": "Khói từ hành lang lọt vào qua mọi khe hở. Đóng cửa sổ và chèn khe cửa giúp lớp khói trong phòng hạ chậm hơn."
+        },
+        {
+          "question": "Ở tầng 4, lửa chặn lối ra duy nhất. Có nên nhảy qua cửa sổ không?",
+          "options": [
+            "Không, ra hiệu ở cửa sổ và chờ cứu",
+            "Có, càng nhanh càng tốt",
+            "Có nếu bên dưới có đệm",
+            "Tùy tình hình"
+          ],
+          "correctIndex": 0,
+          "explanation": "Nhảy từ tầng cao rất dễ gây chấn thương nặng hoặc tử vong. Xe thang và lực lượng cứu hộ sẽ tiếp cận cửa sổ bạn đang ra hiệu."
+        },
+        {
+          "question": "Khi gọi 114, điều quan trọng nhất cần nói là gì?",
+          "options": [
+            "Vị trí chính xác: tầng, phòng, phía cửa sổ",
+            "Tên của mình",
+            "Giờ phát hiện cháy",
+            "Lửa màu gì"
+          ],
+          "correctIndex": 0,
+          "explanation": "Lực lượng cứu hộ cần biết chính xác bạn ở đâu để tiếp cận nhanh nhất, ví dụ: tầng 4, phòng …, cửa sổ phía bãi đỗ xe."
+        }
+      ]
     }
   ],
   "quiz": [
