@@ -220,9 +220,11 @@ namespace FireSafety.Tests
         {
             var d = NewDrill();
             Assert.AreEqual(AtDoor.X, d.GuideTarget.X, 0.001f);
+            Assert.AreEqual(GuideKind.Door, d.GuideTargetKind);
             Stay(d, AtDoor, 0.2f);
             Hold(d, BlockedExitAction.SealDoor, AtDoor, 3.2f);
             Assert.AreEqual(0.5f, d.GuideTarget.Z, 0.001f, "an open corridor window is next");
+            Assert.AreEqual(GuideKind.CorridorWindow, d.GuideTargetKind);
             var layout = ExamRoom();
             for (int i = 0; i < 3; i++)
             {
@@ -230,6 +232,7 @@ namespace FireSafety.Tests
                 Hold(d, BlockedExitAction.CloseWindow, layout.CorridorWindows[i], 1.7f);
             }
             Assert.AreEqual(6.0f, d.GuideTarget.Z, 0.001f, "then the outside windows");
+            Assert.AreEqual(GuideKind.OutsideWindow, d.GuideTargetKind);
         }
 
         [Test]

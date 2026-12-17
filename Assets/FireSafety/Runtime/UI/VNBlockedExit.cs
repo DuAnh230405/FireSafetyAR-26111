@@ -64,7 +64,13 @@ namespace FireSafety
         public const string MarkDoorTitle = "Bước 1/2 – Cửa chính";
         public const string MarkDoorBody = "Đứng trong lớp, hướng camera vào cửa chính và chạm vào SÀN ngay ngưỡng cửa.";
         public const string MarkWindowsTitle = "Bước 2/2 – Các cửa sổ";
-        public const string MarkWindowsBody = "Chạm vào MÉP DƯỚI từng cửa sổ, cả dãy phía hành lang và dãy phía bãi đỗ xe. Bấm XONG khi đã đánh dấu đủ.";
+        public const string MarkWindowsBody = "Chọn dãy cửa sổ ở nút bên dưới (HÀNH LANG hoặc BÃI ĐỖ XE), rồi chạm vào mép dưới từng cửa sổ của dãy đó (hoặc sàn ngay dưới cửa sổ). Đổi dãy để đánh dấu dãy còn lại. Bấm XONG khi đủ.";
+        public const string MarkTypeCorridor = "Hành lang";
+        public const string MarkTypeCorridorOn = "• Hành lang •";
+        public const string MarkTypeOutside = "Bãi đỗ xe";
+        public const string MarkTypeOutsideOn = "• Bãi đỗ xe •";
+        public const string MarkTypeNowCorridor = "Đang đánh dấu dãy cửa sổ HÀNH LANG.";
+        public const string MarkTypeNowOutside = "Đang đánh dấu dãy cửa sổ BÃI ĐỖ XE.";
         public const string MarkCountFormat = "Đã đánh dấu: 1 cửa chính · {0} cửa sổ hành lang · {1} cửa sổ phía ngoài";
         public const string MarkNoHit = "Chưa bắt được tường hay sàn ở đó. Lia máy chậm quanh khung cửa rồi chạm lại.";
         public const string MarkDoorTooHighFormat = "Điểm chạm cao {0:0.00} m so với sàn, giống cửa sổ. Hãy chạm vào sàn ngay ngưỡng cửa chính.";
@@ -82,6 +88,33 @@ namespace FireSafety
         public const string MarkerDoor = "CỬA CHÍNH";
         public const string MarkerCorridor = "HÀNH LANG";
         public const string MarkerOutside = "BÃI ĐỖ XE";
+
+        // Door handle.
+        public const string MarkHandleTitle = "Bước 1b – Tay nắm cửa";
+        public const string MarkHandleBody = "Hướng camera vào cửa chính và chạm vào TAY NẮM CỬA. Không thấy rõ thì bấm Bỏ qua, app tự đặt tay nắm ở độ cao 1 m.";
+        public const string MarkHandleSkip = "Bỏ qua";
+        public const string MarkHandleBadFormat = "Điểm chạm cao {0:0.00} m: không giống tay nắm (thường cao 0,8–1,2 m). Hãy chạm lại vào tay nắm.";
+        public const string MarkHandleMiss = "Chạm chưa trúng cánh cửa. Đứng đối diện cửa và chạm lại vào tay nắm.";
+        public const string MarkHandleAdded = "Đã đánh dấu tay nắm cửa.";
+        public const string MarkFloorMiss = "Chưa bắt được sàn ở đó. Hướng camera xuống sàn ngay ngưỡng cửa rồi chạm lại.";
+
+        // On-screen guide.
+        public const string GuideDoorFormat = "Cửa chính · {0:0.0} m";
+        public const string GuideCorridorFormat = "Cửa sổ hành lang · {0:0.0} m";
+        public const string GuideOutsideFormat = "Cửa sổ phía bãi đỗ xe · {0:0.0} m";
+        public const string GuideHereDoor = "Bạn đang ở cửa chính";
+        public const string GuideHereCorridor = "Bạn đang ở cửa sổ hành lang";
+        public const string GuideHereOutside = "Bạn đang ở cửa sổ phía bãi đỗ xe";
+
+        public static string GuideLabel(GuideKind kind, float meters, bool here)
+        {
+            switch (kind)
+            {
+                case GuideKind.Door: return here ? GuideHereDoor : string.Format(GuideDoorFormat, meters);
+                case GuideKind.CorridorWindow: return here ? GuideHereCorridor : string.Format(GuideCorridorFormat, meters);
+                default: return here ? GuideHereOutside : string.Format(GuideOutsideFormat, meters);
+            }
+        }
 
         // Phone keypad.
         public const string KeypadCall = "GỌI";

@@ -14,7 +14,6 @@ namespace FireSafety
     public sealed partial class DrillDirector
     {
         const string BlockedExitId = "blocked_exit";
-        const float SameWallTolerance = 0.7f;
         const float MinMarkSpacing = 0.4f;
 
         const string ActTestId = "test";
@@ -35,6 +34,12 @@ namespace FireSafety
         int hudActionMask = -1;
         MarkedOpening markedDoor;
         Vector3 doorInward = Vector3.forward;
+        bool handleMarked;
+        OpeningType windowMarkType = OpeningType.CorridorWindow;
+        Vector3 handlePoint;
+        GameObject handleMarker;
+        float planeHideTimer;
+        AROcclusionManager occlusion;
         float markEyeHeight;
 
         BlockedExitDrill blocked;
@@ -100,8 +105,12 @@ namespace FireSafety
             }
             marks.Clear();
             markedDoor = null;
+            if (handleMarker != null) Destroy(handleMarker);
+            handleMarker = null;
+            handleMarked = false;
             blockedLayout = null;
             markEyeHeight = 0f;
+            SetOcclusion(false);
         }
 
         // ---------- marking the openings ----------
@@ -113,6 +122,7 @@ namespace FireSafety
             ClearBlocked();
             SetPlanesVisible(true);
             phase = DrillPhase.MarkOpenings;
+            windowMarkType = OpeningType.CorridorWindow;
             ShowMarkScreen(null);
         }
 
@@ -124,12 +134,25 @@ namespace FireSafety
                 if (feedback != null) ui.SetInstruction(null, feedback);
                 return;
             }
+            if (!handleMarked)
+            {
+                ui.ShowInstructionWithButtons(VNBlockedExit.MarkHandleTitle, VNBlockedExit.MarkHandleBody, string.Format(VNBlockedExit.MarkAddedFormat, VNBlockedExit.OpeningDoor), GoHome,
+                    (VNBlockedExit.MarkHandleSkip, (System.Action)SkipHandle),
+                    (VNBlockedExit.MarkUndoButton, (System.Action)UndoMark));
+                if (feedback != null) ui.SetInstruction(null, feedback);
+                return;
+            }
             int corridor = CountMarks(OpeningType.CorridorWindow);
             int outside = CountMarks(OpeningType.OutsideWindow);
             string note = string.Format(VNBlockedExit.MarkCountFormat, corridor, outside);
-            ui.ShowInstructionWithButtons(VNBlockedExit.MarkWindowsTitle, VNBlockedExit.MarkWindowsBody, note, GoHome,
-                (VNBlockedExit.MarkDoneButton, outside > 0 ? (System.Action)FinishMarking : null),
-                (VNBlockedExit.MarkUndoButton, (System.Action)UndoMark));
+            bool corridorMode = windowMarkType == OpeningType.CorridorWindow;
+            ui.ShowMarkWindows(VNBlockedExit.MarkWindowsTitle, VNBlockedExit.MarkWindowsBody, note, GoHome, corridorMode,
+                corridorMode ? VNBlockedExit.MarkTypeCorridorOn : VNBlockedExit.MarkTypeCorridor,
+                corridorMode ? VNBlockedExit.MarkTypeOutside : VNBlockedExit.MarkTypeOutsideOn,
+                () => { windowMarkType = OpeningType.CorridorWindow; ShowMarkScreen(VNBlockedExit.MarkTypeNowCorridor); },
+                () => { windowMarkType = OpeningType.OutsideWindow; ShowMarkScreen(VNBlockedExit.MarkTypeNowOutside); },
+                VNBlockedExit.MarkDoneButton, outside > 0 ? (System.Action)FinishMarking : null,
+                VNBlockedExit.MarkUndoButton, UndoMark);
             ui.SetInstruction(null, feedback ?? (outside > 0 ? string.Empty : VNBlockedExit.MarkNeedOutside));
         }
 
@@ -140,71 +163,116 @@ namespace FireSafety
             return n;
         }
 
+        /// <summary>Where the tap ray meets the floor plane (y = floorY), in front of the camera and within 12 m.</summary>
+        bool RayToFloor(Vector2 tap, float floorY, out Vector3 point)
+        {
+            point = default;
+            Ray ray = arCamera.ScreenPointToRay(tap);
+            if (ray.direction.y > -0.02f) return false;
+            float t = (floorY - ray.origin.y) / ray.direction.y;
+            if (t <= 0f || t > 12f) return false;
+            point = ray.origin + ray.direction * t;
+            point.y = floorY;
+            return true;
+        }
+
         void TapMarkOpening(Vector2 tap)
         {
             float floorY = LowestFloorY();
-            if (float.IsInfinity(floorY) || raycastManager == null)
+            if (float.IsInfinity(floorY))
             {
                 ui.SetInstruction(null, VNBlockedExit.MarkNoHit);
                 return;
             }
+            Vector3 cam = arCamera.transform.position;
+            markEyeHeight = Mathf.Max(markEyeHeight, cam.y - floorY);
+            BlockedExitTuning rules = BlockedRules;
 
-            const TrackableType types = TrackableType.PlaneWithinPolygon | TrackableType.PlaneEstimated | TrackableType.FeaturePoint;
-            if (!raycastManager.Raycast(tap, arHits, types))
+            // Step 1: the door threshold, straight from the tap ray and the floor plane (glass doors give no AR hits).
+            if (markedDoor == null)
             {
-                ui.SetInstruction(null, VNBlockedExit.MarkNoHit);
-                return;
-            }
-
-            // Nearest usable hit: the floor (horizontal plane near the lowest one) or a wall (vertical plane or feature point above the floor).
-            bool onWall = false;
-            bool found = false;
-            Vector3 hitPoint = default;
-            for (int i = 0; i < arHits.Count && !found; i++)
-            {
-                ARRaycastHit hit = arHits[i];
-                ARPlane plane = planeManager != null ? planeManager.GetPlane(hit.trackableId) : null;
-                Vector3 p = hit.pose.position;
-                if (plane != null && plane.alignment == PlaneAlignment.HorizontalUp)
+                if (!RayToFloor(tap, floorY, out Vector3 threshold))
                 {
-                    if (p.y > floorY + 0.25f) continue;
-                    hitPoint = p;
-                    found = true;
+                    ui.SetInstruction(null, VNBlockedExit.MarkFloorMiss);
+                    return;
                 }
-                else if (p.y > floorY + 0.05f)
+                if (!DoorWallInward(threshold, cam, out Vector3 inward))
                 {
-                    hitPoint = p;
-                    onWall = true;
+                    inward = cam - threshold;
+                    inward.y = 0f;
+                    if (inward.sqrMagnitude < 0.01f)
+                    {
+                        inward = -arCamera.transform.forward;
+                        inward.y = 0f;
+                    }
+                }
+                doorInward = inward.normalized;
+                markedDoor = AddMark(OpeningType.Door, threshold, 0f);
+                handleMarked = false;
+                ShowMarkScreen(null);
+                return;
+            }
+
+            // Step 1b: the handle, where the tap ray meets the door's plane.
+            if (!handleMarked)
+            {
+                var doorPlane = new Plane(doorInward, markedDoor.Floor);
+                Ray ray = arCamera.ScreenPointToRay(tap);
+                if (!doorPlane.Raycast(ray, out float enter) || enter > 8f)
+                {
+                    ui.SetInstruction(null, VNBlockedExit.MarkHandleMiss);
+                    return;
+                }
+                Vector3 p = ray.GetPoint(enter);
+                float h = p.y - markedDoor.Floor.y;
+                Vector3 side = p - markedDoor.Floor;
+                side.y = 0f;
+                if (h < rules.handleMinHeight || h > rules.handleMaxHeight)
+                {
+                    ui.SetInstruction(null, string.Format(VNBlockedExit.MarkHandleBadFormat, h));
+                    return;
+                }
+                if (side.magnitude > 1.2f)
+                {
+                    ui.SetInstruction(null, VNBlockedExit.MarkHandleMiss);
+                    return;
+                }
+                SetHandle(p);
+                ShowMarkScreen(VNBlockedExit.MarkHandleAdded);
+                return;
+            }
+
+            // Step 2: windows. A wall hit at window height measures the lower edge; anything lower counts as the floor under the window.
+            bool measured = false;
+            bool found = false;
+            Vector3 floorPoint = default;
+            float bottom = -1f;
+            const TrackableType types = TrackableType.PlaneWithinPolygon | TrackableType.PlaneEstimated | TrackableType.FeaturePoint;
+            if (raycastManager != null && raycastManager.Raycast(tap, arHits, types))
+            {
+                for (int i = 0; i < arHits.Count && !found; i++)
+                {
+                    ARRaycastHit hit = arHits[i];
+                    ARPlane plane = planeManager != null ? planeManager.GetPlane(hit.trackableId) : null;
+                    Vector3 p = hit.pose.position;
+                    float h = p.y - floorY;
+                    if (plane != null && plane.alignment == PlaneAlignment.HorizontalUp && h > 0.25f) continue; // a table or a shelf
+                    floorPoint = new Vector3(p.x, floorY, p.z);
                     found = true;
+                    if (h >= rules.windowMinBottom)
+                    {
+                        measured = true;
+                        bottom = h;
+                    }
                 }
             }
             if (!found)
             {
-                ui.SetInstruction(null, VNBlockedExit.MarkNoHit);
-                return;
-            }
-
-            Vector3 cam = arCamera.transform.position;
-            markEyeHeight = Mathf.Max(markEyeHeight, cam.y - floorY);
-            var floorPoint = new Vector3(hitPoint.x, floorY, hitPoint.z);
-            float bottom = onWall ? hitPoint.y - floorY : -1f;
-            BlockedExitTuning rules = BlockedRules;
-
-            if (markedDoor == null)
-            {
-                if (onWall && OpeningClassifier.ClassifyByBottom(bottom, true, rules) != OpeningType.Door)
+                if (!RayToFloor(tap, floorY, out floorPoint))
                 {
-                    ui.SetInstruction(null, string.Format(VNBlockedExit.MarkDoorTooHighFormat, bottom));
+                    ui.SetInstruction(null, VNBlockedExit.MarkNoHit);
                     return;
                 }
-                Vector3 inward = cam - floorPoint;
-                inward.y = 0f;
-                doorInward = inward.sqrMagnitude > 0.01f ? inward.normalized : arCamera.transform.forward * -1f;
-                doorInward.y = 0f;
-                doorInward.Normalize();
-                markedDoor = AddMark(OpeningType.Door, floorPoint, bottom);
-                ShowMarkScreen(string.Format(VNBlockedExit.MarkAddedFormat, VNBlockedExit.OpeningDoor));
-                return;
             }
 
             foreach (var m in marks)
@@ -216,33 +284,64 @@ namespace FireSafety
                 }
             }
 
-            // Corridor side = on the door's wall (close to the plane through the door threshold).
-            float fromDoorWall = Mathf.Abs(Vector3.Dot(floorPoint - markedDoor.Floor, doorInward));
-            bool sameWall = fromDoorWall < SameWallTolerance;
-            OpeningType type;
-            if (onWall)
-            {
-                type = OpeningClassifier.ClassifyByBottom(bottom, sameWall, rules);
-                if (type == OpeningType.Door)
-                {
-                    ui.SetInstruction(null, string.Format(VNBlockedExit.MarkLooksLikeDoorFormat, bottom));
-                    return;
-                }
-                if (type == OpeningType.Unknown)
-                {
-                    ui.SetInstruction(null, string.Format(VNBlockedExit.MarkUnknownFormat, bottom));
-                    return;
-                }
-            }
-            else
-            {
-                type = sameWall ? OpeningType.CorridorWindow : OpeningType.OutsideWindow;
-            }
+            // The learner says which row this window belongs to (corridor side or car-park side).
+            OpeningType type = windowMarkType;
 
             AddMark(type, floorPoint, bottom);
             string name = type == OpeningType.CorridorWindow ? VNBlockedExit.OpeningCorridor : VNBlockedExit.OpeningOutside;
-            if (onWall) name += string.Format(VNBlockedExit.BottomFormat, bottom);
+            if (measured) name += string.Format(VNBlockedExit.BottomFormat, bottom);
             ShowMarkScreen(string.Format(VNBlockedExit.MarkAddedFormat, name));
+        }
+
+        /// <summary>
+        /// Into-the-room direction from the AR wall plane at the door (perpendicular to the wall), so the door glow,
+        /// sign and handle line up with the real wall. False when no vertical plane was found there.
+        /// </summary>
+        bool DoorWallInward(Vector3 threshold, Vector3 cam, out Vector3 inward)
+        {
+            inward = Vector3.zero;
+            if (planeManager == null) return false;
+            float best = 0.5f;
+            bool found = false;
+            foreach (ARPlane plane in planeManager.trackables)
+            {
+                if (plane.alignment != PlaneAlignment.Vertical) continue;
+                Vector3 n = plane.normal;
+                n.y = 0f;
+                if (n.sqrMagnitude < 0.5f) continue;
+                n.Normalize();
+                Vector3 offset = threshold - plane.center;
+                offset.y = 0f;
+                float distance = Mathf.Abs(Vector3.Dot(offset, n));
+                if (distance > best) continue;
+                Vector3 along = Vector3.Cross(Vector3.up, n);
+                if (Mathf.Abs(Vector3.Dot(offset, along)) > plane.extents.x + 1.5f) continue;
+                best = distance;
+                Vector3 toCam = cam - threshold;
+                toCam.y = 0f;
+                inward = Vector3.Dot(toCam, n) >= 0f ? n : -n;
+                found = true;
+            }
+            return found;
+        }
+
+        void SkipHandle()
+        {
+            if (markedDoor == null) return;
+            BlockedExitTuning rules = BlockedRules;
+            Vector3 right = Vector3.Cross(Vector3.up, doorInward);
+            SetHandle(markedDoor.Floor + right * rules.defaultHandleSide + Vector3.up * rules.defaultHandleHeight);
+            ShowMarkScreen(VNBlockedExit.MarkHandleAdded);
+        }
+
+        void SetHandle(Vector3 p)
+        {
+            handlePoint = p;
+            handleMarked = true;
+            if (handleMarker != null) Destroy(handleMarker);
+            handleMarker = Props.Marker(transform, "Mark_Handle", p, new Color(1f, 0.35f, 0.2f), kit);
+            handleMarker.transform.position = p;
+            handleMarker.transform.localScale = new Vector3(0.08f, 0.08f, 0.08f);
         }
 
         MarkedOpening AddMark(OpeningType type, Vector3 floorPoint, float bottom)
@@ -280,16 +379,31 @@ namespace FireSafety
 
         void UndoMark()
         {
+            if (markedDoor != null && handleMarked && marks.Count == 1)
+            {
+                handleMarked = false;
+                if (handleMarker != null) Destroy(handleMarker);
+                handleMarker = null;
+                ShowMarkScreen(null);
+                return;
+            }
             if (marks.Count == 0) return;
             var last = marks[marks.Count - 1];
             marks.RemoveAt(marks.Count - 1);
             if (last.Marker != null) Destroy(last.Marker);
-            if (last == markedDoor) markedDoor = null;
+            if (last == markedDoor)
+            {
+                markedDoor = null;
+                handleMarked = false;
+                if (handleMarker != null) Destroy(handleMarker);
+                handleMarker = null;
+            }
             ShowMarkScreen(null);
         }
 
         void FinishMarking()
         {
+            if (markedDoor != null && !handleMarked) SkipHandle();
             if (markedDoor == null || CountMarks(OpeningType.OutsideWindow) == 0)
             {
                 ui.SetInstruction(null, VNBlockedExit.MarkNeedOutside);
@@ -349,7 +463,10 @@ namespace FireSafety
                     }
                 }
             }
-            blockedStage = BlockedExitStage.Build(transform, kit, T, markedDoor.Floor, doorInward, corridorPoints, corridorBottoms, far, blockedStandingHeight);
+            if (!handleMarked) SkipHandle();
+            blockedStage = BlockedExitStage.Build(transform, kit, T, markedDoor.Floor, doorInward, handlePoint, corridorPoints, corridorBottoms, far, blockedStandingHeight);
+            SetMarksVisible(false);
+            SetPlanesVisible(false);
             ApplyEmission();
 
             Vector3 cam = arCamera.transform.position;
@@ -375,6 +492,8 @@ namespace FireSafety
             SetPlanesVisible(false);
             ui.ShowActionHud(GoHome);
             hudActionMask = -1;
+            planeHideTimer = 0f;
+            SetOcclusion(BlockedRules.useOcclusion);
             sound.StartDrill();
             SetBlockedHint(VNBlockedExit.Alarm, true, 4f);
         }
@@ -414,7 +533,16 @@ namespace FireSafety
             }
             ui.SetVignette((1f - blocked.Air) * 0.9f);
 
-            blockedStage.Sync(blocked, cam, true, Time.time);
+            blockedStage.Sync(blocked, cam, Time.time);
+            UpdateGuide(cam);
+
+            // Planes found during the drill would show their dots: hide them every half second.
+            planeHideTimer -= dt;
+            if (planeHideTimer <= 0f)
+            {
+                planeHideTimer = 0.5f;
+                SetPlanesVisible(false);
+            }
             float distFire = blocked.Revealed ? DrillRules.HorizontalDistance(cam, blockedStage.FirePosition) : 99f;
             sound.Tick(distFire, blocked.InSmoke, dt);
 
@@ -538,6 +666,7 @@ namespace FireSafety
             sound.StopAll();
             SetPlanesVisible(true);
             ui.HideKeypad();
+            SetOcclusion(false);
 
             var d = blocked;
             string reason = string.Empty;
@@ -565,6 +694,68 @@ namespace FireSafety
             resultLogged = false;
             phase = DrillPhase.Result;
             ui.ShowResult(r, StartQuiz, Retry, LeaveToHome);
+        }
+
+        /// <summary>Turns the on-screen arrow toward the guide target and names it with its distance.</summary>
+        void UpdateGuide(Vector3 cam)
+        {
+            if (blocked.Finished)
+            {
+                ui.SetGuide(false, 0f, string.Empty, Color.white, false);
+                return;
+            }
+            FloorPoint t = blocked.GuideTarget;
+            Vector3 to = new Vector3(t.X - cam.x, 0f, t.Z - cam.z);
+            Vector3 fwd = arCamera.transform.forward;
+            fwd.y = 0f;
+            if (fwd.sqrMagnitude < 0.0001f) fwd = arCamera.transform.up;
+            fwd.y = 0f;
+            float angle = Vector3.SignedAngle(fwd, to, Vector3.up);
+            bool here = blocked.AtGuideTarget;
+            GuideKind kind = blocked.GuideTargetKind;
+            Color c = kind == GuideKind.Door ? new Color(0.4f, 1f, 0.5f) : kind == GuideKind.CorridorWindow ? new Color(1f, 0.8f, 0.3f) : new Color(0.45f, 0.75f, 1f);
+            int tenths = Mathf.RoundToInt(to.magnitude * 10f);
+            if (tenths != guideTenths || kind != guideKindShown || here != guideHereShown)
+            {
+                guideTenths = tenths;
+                guideKindShown = kind;
+                guideHereShown = here;
+                guideText = VNBlockedExit.GuideLabel(kind, tenths / 10f, here);
+            }
+            ui.SetGuide(true, angle, guideText, c, here);
+        }
+
+        int guideTenths = -1;
+        GuideKind guideKindShown;
+        bool guideHereShown;
+        string guideText = string.Empty;
+
+        void SetMarksVisible(bool visible)
+        {
+            foreach (var m in marks)
+            {
+                if (m.Marker != null) m.Marker.SetActive(visible);
+            }
+            if (handleMarker != null) handleMarker.SetActive(visible);
+        }
+
+        /// <summary>LiDAR occlusion: real walls hide the virtual fire behind them (glass mostly does not). Needs a depth-capable iPhone.</summary>
+        void SetOcclusion(bool on)
+        {
+            if (arCamera == null) return;
+            if (on)
+            {
+                if (occlusion == null) occlusion = arCamera.GetComponent<AROcclusionManager>();
+                if (occlusion == null) occlusion = arCamera.gameObject.AddComponent<AROcclusionManager>();
+                occlusion.requestedEnvironmentDepthMode = EnvironmentDepthMode.Fastest;
+                occlusion.requestedOcclusionPreferenceMode = OcclusionPreferenceMode.PreferEnvironmentOcclusion;
+                occlusion.enabled = true;
+            }
+            else if (occlusion != null)
+            {
+                occlusion.requestedEnvironmentDepthMode = EnvironmentDepthMode.Disabled;
+                occlusion.enabled = false;
+            }
         }
 
         void ApplyBlockedEmission()

@@ -13,6 +13,8 @@ namespace FireSafety
         public GameObject smokePrefab;
         public GameObject exitSignPrefab;
         public GameObject extinguisherPrefab;
+        [Tooltip("Realistic flames for the corridor fire (Particle Pack LargeFlames).")]
+        public GameObject largeFlamesPrefab;
 
         [Header("Transparent materials (URP Unlit / Particles)")]
         public Material zoneMaterial;

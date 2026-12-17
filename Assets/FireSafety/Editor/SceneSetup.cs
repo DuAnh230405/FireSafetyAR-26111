@@ -133,6 +133,7 @@ namespace FireSafety.EditorTools
             kit.smokePrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Prefab_Smoke.prefab");
             kit.exitSignPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Prefab_ExitSign.prefab");
             kit.extinguisherPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Prefab_Extinguisher.prefab");
+            kit.largeFlamesPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/UnityTechnologies/ParticlePack/EffectExamples/Fire & Explosion Effects/Prefabs/LargeFlames.prefab");
 
             kit.fireParticleMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/Prefabs/Materials/FireParticle.mat");
             kit.smokeParticleMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/Prefabs/Materials/SmokeParticle.mat");

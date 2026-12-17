@@ -112,6 +112,11 @@ namespace FireSafety
         readonly List<HoldButtonRef> holdButtons = new List<HoldButtonRef>();
         GameObject keypad;
         Text keypadDisplay;
+        RectTransform guideArrow;
+        RawImage guideArrowImage;
+        Text guideLabel;
+        GameObject guideRow;
+        static Texture2D arrowTexture;
         string keypadBuffer = string.Empty;
 
         public static readonly Color ActionBlue = Blue;
@@ -305,6 +310,28 @@ namespace FireSafety
             airFill.offsetMax = Vector2.zero;
             AbsoluteText(airRow, VN.AirLabel, 34, Color.white, Vector2.zero, Vector2.one, TextAnchor.MiddleCenter, FontStyle.Bold);
 
+            if (withActions)
+            {
+                // On-screen guide: an arrow that turns toward the next place, with its name and distance.
+                var guide = NewRect(col, "Guide");
+                guide.gameObject.AddComponent<LayoutElement>().preferredHeight = 230f;
+                guideRow = guide.gameObject;
+                var arrowRt = NewRect(guide, "Arrow");
+                arrowRt.anchorMin = new Vector2(0.5f, 1f);
+                arrowRt.anchorMax = new Vector2(0.5f, 1f);
+                arrowRt.pivot = new Vector2(0.5f, 0.5f);
+                arrowRt.sizeDelta = new Vector2(150f, 150f);
+                arrowRt.anchoredPosition = new Vector2(0f, -80f);
+                guideArrowImage = arrowRt.gameObject.AddComponent<RawImage>();
+                guideArrowImage.texture = ArrowTexture();
+                guideArrowImage.raycastTarget = false;
+                guideArrow = arrowRt;
+                guideLabel = AbsoluteText(guide, string.Empty, 38, Color.white, new Vector2(0f, 0f), new Vector2(1f, 0.3f), TextAnchor.MiddleCenter, FontStyle.Bold);
+                var shadow = guideLabel.gameObject.AddComponent<Outline>();
+                shadow.effectColor = new Color(0f, 0f, 0f, 0.8f);
+                shadow.effectDistance = new Vector2(2f, -2f);
+                guideRow.SetActive(false);
+            }
             Spacer(col, 1f);
             if (withActions)
             {
@@ -388,6 +415,44 @@ namespace FireSafety
                 float p = h.Id == heldId ? Mathf.Clamp01(progress01) : 0f;
                 h.Fill.anchorMax = new Vector2(p, 1f);
             }
+        }
+
+        /// <summary>Shows the guide arrow turned by <paramref name="angleDegrees"/> (0 = straight ahead, positive = to the right).</summary>
+        public void SetGuide(bool visible, float angleDegrees, string label, Color color, bool arrived)
+        {
+            if (guideRow == null) return;
+            if (guideRow.activeSelf != visible) guideRow.SetActive(visible);
+            if (!visible) return;
+            guideArrow.gameObject.SetActive(!arrived);
+            guideArrow.localRotation = Quaternion.Euler(0f, 0f, -angleDegrees);
+            guideArrowImage.color = color;
+            if (guideLabel.text != label) guideLabel.text = label;
+            guideLabel.color = color;
+        }
+
+        /// <summary>White arrow pointing up (tinted by the RawImage colour), made once at runtime.</summary>
+        static Texture2D ArrowTexture()
+        {
+            if (arrowTexture != null) return arrowTexture;
+            const int n = 128;
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            var px = new Color32[n * n];
+            for (int y = 0; y < n; y++)
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    float u = (x + 0.5f) / n - 0.5f;
+                    float v = (y + 0.5f) / n;
+                    bool head = v >= 0.45f && v <= 0.95f && Mathf.Abs(u) <= (0.95f - v) * 0.9f;
+                    bool shaft = v >= 0.08f && v < 0.47f && Mathf.Abs(u) <= 0.12f;
+                    float a = head || shaft ? 1f : 0f;
+                    px[y * n + x] = new Color32(255, 255, 255, (byte)(a * 255));
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply(false, true);
+            arrowTexture = tex;
+            return tex;
         }
 
         public bool KeypadOpen => keypad != null;
@@ -480,6 +545,33 @@ namespace FireSafety
         }
 
         /// <summary>Instruction card with extra buttons under it (the first one green when it can be pressed, the others grey).</summary>
+        /// <summary>Window-marking screen: a two-way switch for the window row (corridor / car park), then Done, Undo and Quit.</summary>
+        public void ShowMarkWindows(string title, string body, string note, Action onQuit, bool corridorSelected,
+            string corridorText, string outsideText, Action pickCorridor, Action pickOutside,
+            string doneText, Action onDone, string undoText, Action onUndo)
+        {
+            var col = NewScreen(new Color(0f, 0f, 0f, 0f), 40f, 16f);
+            var card = NewCard(col, 500f);
+            Label(card, title, 48, Color.white, 80f, FontStyle.Bold);
+            instructionBody = Label(card, body, 32, new Color(0.9f, 0.92f, 0.95f), 200f, FontStyle.Normal);
+            Label(card, note ?? string.Empty, 30, new Color(0.6f, 0.9f, 1f), 80f, FontStyle.Normal);
+            instructionError = Label(card, string.Empty, 32, Amber, 90f, FontStyle.Bold);
+            Spacer(col, 1f);
+            var row = NewRect(col, "WindowType");
+            var h = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+            h.spacing = 16f;
+            h.childControlWidth = true;
+            h.childControlHeight = true;
+            h.childForceExpandWidth = true;
+            h.childForceExpandHeight = true;
+            row.gameObject.AddComponent<LayoutElement>().preferredHeight = 140f;
+            Button(row, corridorText, corridorSelected ? new Color(0.85f, 0.5f, 0.08f, 1f) : Grey, 140f, pickCorridor);
+            Button(row, outsideText, corridorSelected ? Grey : Blue, 140f, pickOutside);
+            Button(col, doneText, onDone != null ? Green : Grey, 130f, onDone);
+            Button(col, undoText, Grey, 120f, onUndo);
+            if (onQuit != null) Button(col, VN.QuitButton, Grey, 110f, onQuit);
+        }
+
         public void ShowInstructionWithButtons(string title, string body, string note, Action onQuit, params (string text, Action action)[] extra)
         {
             var col = NewScreen(new Color(0f, 0f, 0f, 0f), 40f, 16f);
@@ -572,6 +664,10 @@ namespace FireSafety
             keypad = null;
             keypadDisplay = null;
             keypadBuffer = string.Empty;
+            guideArrow = null;
+            guideArrowImage = null;
+            guideLabel = null;
+            guideRow = null;
             hudTimer = null;
             hudHint = null;
             hudFps = null;

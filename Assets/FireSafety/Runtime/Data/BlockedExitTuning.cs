@@ -42,5 +42,14 @@ namespace FireSafety
         public float leakPerCorridorWindow = 0.12f;
 
         public string emergencyNumber = "114";
+
+        // Door handle (marked by a tap on the door; the tap ray meets the door's plane).
+        public float handleMinHeight = 0.6f;
+        public float handleMaxHeight = 1.5f;
+        public float defaultHandleHeight = 1.0f;
+        public float defaultHandleSide = 0.35f;
+
+        // AR: hide virtual fire behind real walls using LiDAR depth (fire stays visible through glass). Off by default.
+        public bool useOcclusion = false;
     }
 }

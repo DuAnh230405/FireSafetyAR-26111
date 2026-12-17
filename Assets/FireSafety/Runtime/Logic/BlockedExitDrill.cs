@@ -61,6 +61,14 @@ namespace FireSafety
         public FloorPoint[] OutsideWindows = new FloorPoint[0];
     }
 
+    /// <summary>What the guide is pointing at.</summary>
+    public enum GuideKind
+    {
+        Door,
+        CorridorWindow,
+        OutsideWindow
+    }
+
     public enum BlockedExitAction
     {
         None,
@@ -254,7 +262,32 @@ namespace FireSafety
             }
         }
 
-        /// <summary>Where the guide line should point: the door until it is sealed, then each open corridor window, then the nearest outside window.</summary>
+        /// <summary>Kind of place the guide points at (same order as GuideTarget).</summary>
+        public GuideKind GuideTargetKind
+        {
+            get
+            {
+                if (!DoorSealed) return GuideKind.Door;
+                if (OpenCorridorWindows > 0) return GuideKind.CorridorWindow;
+                return layout.OutsideWindows.Length > 0 ? GuideKind.OutsideWindow : GuideKind.Door;
+            }
+        }
+
+        /// <summary>True when the learner already stands where the guide points.</summary>
+        public bool AtGuideTarget
+        {
+            get
+            {
+                switch (GuideTargetKind)
+                {
+                    case GuideKind.Door: return NearDoor;
+                    case GuideKind.CorridorWindow: return NearOpenCorridorWindow >= 0;
+                    default: return NearOutsideWindow;
+                }
+            }
+        }
+
+        /// <summary>Where the guide should point: the door until it is sealed, then each open corridor window, then the nearest outside window.</summary>
         public FloorPoint GuideTarget
         {
             get
