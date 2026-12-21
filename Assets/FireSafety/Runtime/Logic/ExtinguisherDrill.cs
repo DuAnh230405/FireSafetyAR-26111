@@ -1,0 +1,707 @@
+using System;
+using System.Collections.Generic;
+
+namespace FireSafety
+{
+    /// <summary>A direction in the drill's floor frame (x = right, y = up, z = forward). Need not be normalised.</summary>
+    public readonly struct AimDirection
+    {
+        public readonly float X;
+        public readonly float Y;
+        public readonly float Z;
+
+        public AimDirection(float x, float y, float z)
+        {
+            X = x;
+            Y = y;
+            Z = z;
+        }
+
+        /// <summary>Direction from a phone at (from, height) towards a point (to, targetHeight).</summary>
+        public static AimDirection Towards(FloorPoint from, float height, FloorPoint to, float targetHeight)
+        {
+            return new AimDirection(to.X - from.X, targetHeight - height, to.Z - from.Z);
+        }
+    }
+
+    /// <summary>Where the extinguisher drill takes place: the room's door, the burning bin and the wall-mounted extinguisher.</summary>
+    public sealed class ExtinguisherLayout
+    {
+        public FloorPoint Door;
+        public FloorPoint Fire;
+        public FloorPoint Extinguisher;
+    }
+
+    /// <summary>Where the centre of the screen points, relative to the fire.</summary>
+    public enum AimZone
+    {
+        Off,     // not at the fire at all
+        Base,    // the base of the flames, or the floor right in front of them
+        Flames,  // the flames above the base
+        Low,     // the floor short of the fire
+        High     // above the flames
+    }
+
+    /// <summary>One-line aim hint for the crosshair.</summary>
+    public enum AimFeedback
+    {
+        Good,
+        PointAtFire,
+        AimLower,
+        AimHigher,
+        MoveCloser,
+        StepBack
+    }
+
+    public enum ExtinguisherPhase
+    {
+        Smouldering,  // smoke only
+        Burning,
+        Out,          // put out, now watch it
+        MustLeave,    // spread, or powder ran out with the fire still burning
+        Finished
+    }
+
+    /// <summary>What the learner should do next (for the practice-mode hint and progress dots).</summary>
+    public enum ExtinguisherStep
+    {
+        RaiseAlarm,
+        GetExtinguisher,
+        CheckGauge,
+        PullPin,
+        Aim,
+        Squeeze,
+        Sweep,
+        Watch,
+        Report,
+        GoToDoor,
+        LeaveRoom,
+        Call
+    }
+
+    public enum ExtinguisherAction
+    {
+        None,
+        PickUp,
+        LeaveRoom
+    }
+
+    public enum ExtinguisherEvent
+    {
+        FlamesShown,
+        Alarmed,
+        PickedUp,
+        GaugeOk,
+        GaugeWrong,
+        PinPulled,
+        TriggerLocked,
+        SprayStarted,
+        SprayStopped,
+        Extinguished,
+        WatchDone,
+        FireSpread,
+        OutOfPowder,
+        LeftRoom,
+        Called,
+        WrongNumber,
+        Reported,
+        Failed
+    }
+
+    public enum ExtinguisherFail
+    {
+        None,
+        StayedAfterSpread,
+        TimeUp
+    }
+
+    public enum ExtinguisherGood
+    {
+        RaisedAlarm,
+        CheckedGauge,
+        PulledPin,
+        AimedAtBase,
+        Swept,
+        Extinguished,
+        Watched,
+        LeftAndClosedDoor,
+        Called114
+    }
+
+    public enum ExtinguisherMistake
+    {
+        NoAlarm,
+        TriggerWithPin,
+        WrongSide,
+        WastedPowder,
+        TooClose,
+        NotWatched,
+        WrongNumber
+    }
+
+    /// <summary>
+    /// Rules of the "small fire in the classroom" drill, with no scene access so they can be unit tested.
+    /// A bin catches fire; the learner raises the alarm, takes the extinguisher, checks the gauge and uses PASS
+    /// (pull the pin, aim at the base, squeeze, sweep). If the fire spreads or the powder runs out, the learner
+    /// must leave, close the door and call 114. The caller feeds position, phone height and the camera's
+    /// forward direction every frame and forwards button presses and the trigger state.
+    /// </summary>
+    public sealed class ExtinguisherDrill
+    {
+        readonly DrillTuning tuning;
+        readonly ExtinguisherTuning rules;
+        readonly ExtinguisherLayout layout;
+        readonly List<ExtinguisherGood> done = new List<ExtinguisherGood>();
+        readonly List<ExtinguisherMistake> mistakes = new List<ExtinguisherMistake>();
+        readonly List<string> wrongNumbers = new List<string>();
+
+        bool triggerDown;
+        bool hasYaw;
+        float lastYaw;
+        float lastTurnTime = float.NegativeInfinity;
+        float closeSeconds;
+
+        public event Action<ExtinguisherEvent> Changed;
+
+        public float Elapsed { get; private set; }
+        public FloorPoint Player { get; private set; }
+        public float PhoneHeight { get; private set; }
+
+        public ExtinguisherPhase Phase { get; private set; } = ExtinguisherPhase.Smouldering;
+        public bool Alarmed { get; private set; }
+        public bool PickedUp { get; private set; }
+        public bool GaugeChecked { get; private set; }
+        public bool PinPulled { get; private set; }
+        public bool SprayStarted { get; private set; }
+        public bool Spraying { get; private set; }
+        public bool Spread { get; private set; }
+        public bool LeftRoom { get; private set; }
+        public bool Called { get; private set; }
+        public bool Reported { get; private set; }
+
+        /// <summary>0 = out, 100 = full strength.</summary>
+        public float FireHealth { get; private set; }
+        public float PowderLeft { get; private set; }
+        public float WatchSeconds { get; private set; }
+        public float MustLeaveSeconds { get; private set; }
+        /// <summary>Total time the fire has smouldered or burned strongly; it spreads at spreadSeconds.</summary>
+        public float StrongSeconds { get; private set; }
+
+        public AimZone Aim { get; private set; } = AimZone.Off;
+        public float FireDistance { get; private set; }
+        public bool Sweeping { get; private set; }
+
+        // Where the powder went (seconds of discharge).
+        public float SprayedSeconds { get; private set; }
+        public float BaseSeconds { get; private set; }
+        public float SweepSeconds { get; private set; }
+        public float WastedSeconds { get; private set; }
+
+        public ExtinguisherAction Holding { get; private set; }
+        public float HoldSeconds { get; private set; }
+
+        public bool Finished => Phase == ExtinguisherPhase.Finished;
+        public bool Escaped { get; private set; }
+        public bool Passed { get; private set; }
+        public ExtinguisherFail Fail { get; private set; }
+        public float Score { get; private set; }
+        public int Stars { get; private set; }
+
+        public IReadOnlyList<ExtinguisherGood> Done => done;
+        public IReadOnlyList<ExtinguisherMistake> Mistakes => mistakes;
+        public IReadOnlyList<string> WrongNumbers => wrongNumbers;
+
+        public ExtinguisherDrill(DrillTuning tuning, ExtinguisherTuning rules, ExtinguisherLayout layout, FloorPoint start, float phoneHeight)
+        {
+            this.tuning = tuning ?? new DrillTuning();
+            this.rules = rules ?? new ExtinguisherTuning();
+            this.layout = layout ?? throw new ArgumentNullException(nameof(layout));
+            Player = start;
+            PhoneHeight = phoneHeight;
+            FireHealth = this.rules.fireHealth;
+            PowderLeft = this.rules.powderSeconds;
+            FireDistance = start.DistanceTo(layout.Fire);
+        }
+
+        // ---------- State the UI reads ----------
+
+        public bool FlamesShown => Phase != ExtinguisherPhase.Smouldering;
+        public bool FireOut => FireHealth <= 0f;
+        public float FireStrength01 => rules.fireHealth <= 0f ? 0f : Clamp01(FireHealth / rules.fireHealth);
+        public float Powder01 => rules.powderSeconds <= 0f ? 0f : Clamp01(PowderLeft / rules.powderSeconds);
+        public float Watch01 => rules.watchSeconds <= 0f ? 1f : Clamp01(WatchSeconds / rules.watchSeconds);
+
+        public bool NearExtinguisher => Player.DistanceTo(layout.Extinguisher) <= rules.extinguisherReach;
+        public bool NearDoor => Player.DistanceTo(layout.Door) <= rules.doorReach;
+
+        public bool CanRaiseAlarm => !Finished && !Alarmed;
+        public bool CanPickUp => !Finished && !PickedUp && NearExtinguisher && Phase != ExtinguisherPhase.MustLeave && !FireOut;
+        public bool CanCheckGauge => !Finished && PickedUp && !GaugeChecked;
+        public bool CanPullPin => !Finished && PickedUp && GaugeChecked && !PinPulled;
+        public bool CanSpray => !Finished && PinPulled && PowderLeft > 0f;
+        public bool CanLeave => !Finished && NearDoor && !LeftRoom && !FireOut;
+        public bool CanCall => !Finished && LeftRoom && !Called;
+        public bool CanReport => !Finished && Phase == ExtinguisherPhase.Out;
+
+        public float HoldProgress
+        {
+            get
+            {
+                float need = HoldDuration(Holding);
+                return need <= 0f ? 0f : Math.Min(1f, HoldSeconds / need);
+            }
+        }
+
+        /// <summary>Crosshair hint while holding the extinguisher.</summary>
+        public AimFeedback Feedback
+        {
+            get
+            {
+                if (Aim == AimZone.Off) return AimFeedback.PointAtFire;
+                if (FireDistance > rules.sprayRange) return AimFeedback.MoveCloser;
+                if (FireDistance < rules.tooCloseDistance) return AimFeedback.StepBack;
+                if (Aim == AimZone.Flames || Aim == AimZone.High) return AimFeedback.AimLower;
+                if (Aim == AimZone.Low) return AimFeedback.AimHigher;
+                return AimFeedback.Good;
+            }
+        }
+
+        /// <summary>True when spraying at the base but holding still (show the ↔ hint).</summary>
+        public bool ShouldSweep => Spraying && Aim == AimZone.Base && !Sweeping;
+
+        public ExtinguisherStep NextStep
+        {
+            get
+            {
+                if (Phase == ExtinguisherPhase.MustLeave || (LeftRoom && !Called))
+                {
+                    if (LeftRoom) return ExtinguisherStep.Call;
+                    return NearDoor ? ExtinguisherStep.LeaveRoom : ExtinguisherStep.GoToDoor;
+                }
+                if (Phase == ExtinguisherPhase.Out) return WatchSeconds < rules.watchSeconds ? ExtinguisherStep.Watch : ExtinguisherStep.Report;
+                if (!Alarmed) return ExtinguisherStep.RaiseAlarm;
+                if (!PickedUp) return ExtinguisherStep.GetExtinguisher;
+                if (!GaugeChecked) return ExtinguisherStep.CheckGauge;
+                if (!PinPulled) return ExtinguisherStep.PullPin;
+                if (Feedback != AimFeedback.Good) return ExtinguisherStep.Aim;
+                if (!Spraying) return ExtinguisherStep.Squeeze;
+                return ExtinguisherStep.Sweep;
+            }
+        }
+
+        /// <summary>Where the guide arrow points: the extinguisher until picked up, the door when the learner must leave, else the fire.</summary>
+        public FloorPoint GuideTarget
+        {
+            get
+            {
+                if (Phase == ExtinguisherPhase.MustLeave) return layout.Door;
+                if (!PickedUp && !FireOut) return layout.Extinguisher;
+                return layout.Fire;
+            }
+        }
+
+        // ---------- Aim geometry ----------
+
+        /// <summary>Sorts where a ray from the phone goes relative to the fire (a vertical cylinder standing on the floor).</summary>
+        public static AimZone ClassifyAim(FloorPoint phone, float height, AimDirection dir, FloorPoint fire, ExtinguisherTuning t)
+        {
+            float px = phone.X - fire.X;
+            float pz = phone.Z - fire.Z;
+            float dd = dir.X * dir.X + dir.Z * dir.Z;
+            float reach = t.fireRadius + t.aimMargin;
+            if (dd < 1e-6f) return AimZone.Off;
+
+            // Closest approach to the fire's vertical axis, in units of dir.
+            float s = -(px * dir.X + pz * dir.Z) / dd;
+            if (s <= 0f) return AimZone.Off;
+
+            // Does the ray reach the floor first?
+            if (dir.Y < 0f)
+            {
+                float sFloor = -height / dir.Y;
+                if (sFloor < s)
+                {
+                    float fx = px + sFloor * dir.X;
+                    float fz = pz + sFloor * dir.Z;
+                    float floorDistance = (float)Math.Sqrt(fx * fx + fz * fz);
+                    if (floorDistance <= reach + t.floorSkirt) return AimZone.Base;
+                    float side = (float)Math.Sqrt(Sq(px + s * dir.X) + Sq(pz + s * dir.Z));
+                    return side <= reach ? AimZone.Low : AimZone.Off;
+                }
+            }
+
+            float mx = px + s * dir.X;
+            float mz = pz + s * dir.Z;
+            float miss = (float)Math.Sqrt(mx * mx + mz * mz);
+            if (miss > reach) return AimZone.Off;
+
+            float y = height + s * dir.Y;
+            if (y <= t.baseHeight) return AimZone.Base;
+            if (y <= t.flameTop) return AimZone.Flames;
+            return AimZone.High;
+        }
+
+        // ---------- Per-frame update ----------
+
+        /// <param name="deltaSeconds">Frame time.</param>
+        /// <param name="player">Learner's position on the floor.</param>
+        /// <param name="phoneHeight">Phone height above the floor (m).</param>
+        /// <param name="aim">Camera forward direction.</param>
+        /// <param name="tracking">False while AR tracking is lost: the clock and the fire pause.</param>
+        public void Tick(float deltaSeconds, FloorPoint player, float phoneHeight, AimDirection aim, bool tracking = true)
+        {
+            if (Finished || !tracking || deltaSeconds <= 0f) return;
+
+            Elapsed += deltaSeconds;
+            Player = player;
+            PhoneHeight = phoneHeight;
+            FireDistance = player.DistanceTo(layout.Fire);
+            Aim = ClassifyAim(player, phoneHeight, aim, layout.Fire, rules);
+            UpdateSweep(aim, deltaSeconds);
+
+            if (Phase == ExtinguisherPhase.Smouldering && Elapsed >= rules.smokeOnlySeconds)
+            {
+                Phase = ExtinguisherPhase.Burning;
+                Raise(ExtinguisherEvent.FlamesShown);
+            }
+
+            TickHold(deltaSeconds);
+            if (Finished) return;
+
+            TickSpray(deltaSeconds);
+            TickTooClose(deltaSeconds);
+
+            if (Phase == ExtinguisherPhase.Out)
+            {
+                bool looking = Aim != AimZone.Off && Aim != AimZone.High;
+                if (looking && WatchSeconds < rules.watchSeconds)
+                {
+                    WatchSeconds = Math.Min(rules.watchSeconds, WatchSeconds + deltaSeconds);
+                    if (WatchSeconds >= rules.watchSeconds) Raise(ExtinguisherEvent.WatchDone);
+                }
+            }
+
+            bool strong = Phase == ExtinguisherPhase.Smouldering
+                || (Phase == ExtinguisherPhase.Burning && FireHealth >= rules.spreadStrength01 * rules.fireHealth);
+            if (strong) StrongSeconds += deltaSeconds;
+            if (Phase == ExtinguisherPhase.Burning && StrongSeconds >= rules.spreadSeconds)
+            {
+                Spread = true;
+                EnterMustLeave(ExtinguisherEvent.FireSpread);
+            }
+
+            if (Phase == ExtinguisherPhase.MustLeave && !LeftRoom)
+            {
+                MustLeaveSeconds += deltaSeconds;
+                if (Spread && MustLeaveSeconds > rules.leaveAfterSpreadSeconds)
+                {
+                    FailWith(ExtinguisherFail.StayedAfterSpread);
+                    return;
+                }
+            }
+
+            if (Elapsed >= rules.timeoutSeconds) FailWith(ExtinguisherFail.TimeUp);
+        }
+
+        // ---------- Learner actions ----------
+
+        public bool RaiseAlarm()
+        {
+            if (!CanRaiseAlarm) return false;
+            Alarmed = true;
+            if (!PickedUp) done.Add(ExtinguisherGood.RaisedAlarm);
+            Raise(ExtinguisherEvent.Alarmed);
+            return true;
+        }
+
+        /// <summary>Starts holding an action. Returns false when it is not available here.</summary>
+        public bool StartHold(ExtinguisherAction action)
+        {
+            if (!IsAvailable(action)) return false;
+            Holding = action;
+            HoldSeconds = 0f;
+            return true;
+        }
+
+        public void StopHold()
+        {
+            Holding = ExtinguisherAction.None;
+            HoldSeconds = 0f;
+        }
+
+        /// <summary>The learner reads the zoomed gauge and answers. Returns true for the right answer.</summary>
+        public bool CheckGauge(bool saysGreen)
+        {
+            if (!CanCheckGauge) return false;
+            if (saysGreen == rules.gaugeGreen)
+            {
+                GaugeChecked = true;
+                done.Add(ExtinguisherGood.CheckedGauge);
+                Raise(ExtinguisherEvent.GaugeOk);
+                return true;
+            }
+            Raise(ExtinguisherEvent.GaugeWrong);
+            return false;
+        }
+
+        public bool PullPin()
+        {
+            if (!CanPullPin) return false;
+            PinPulled = true;
+            done.Add(ExtinguisherGood.PulledPin);
+            Raise(ExtinguisherEvent.PinPulled);
+            return true;
+        }
+
+        /// <summary>Trigger (squeeze) button state, every frame or on change. With the pin still in, nothing comes out.</summary>
+        public void SetTrigger(bool down)
+        {
+            if (Finished) down = false;
+            if (down && !triggerDown && PickedUp && !PinPulled)
+            {
+                if (!mistakes.Contains(ExtinguisherMistake.TriggerWithPin)) mistakes.Add(ExtinguisherMistake.TriggerWithPin);
+                Raise(ExtinguisherEvent.TriggerLocked);
+            }
+            triggerDown = down;
+            if (!down) SetSpraying(false);
+        }
+
+        /// <summary>"Report to security" after the fire is out.</summary>
+        public bool Report()
+        {
+            if (!CanReport) return false;
+            if (WatchSeconds < rules.watchSeconds) mistakes.Add(ExtinguisherMistake.NotWatched);
+            else done.Add(ExtinguisherGood.Watched);
+            Reported = true;
+            Raise(ExtinguisherEvent.Reported);
+            Complete(false);
+            return true;
+        }
+
+        /// <summary>Dials a number after leaving the room. Only the emergency number counts.</summary>
+        public bool Dial(string number)
+        {
+            if (!CanCall) return false;
+            string n = (number ?? string.Empty).Trim();
+            if (n == rules.emergencyNumber)
+            {
+                Called = true;
+                done.Add(ExtinguisherGood.Called114);
+                Raise(ExtinguisherEvent.Called);
+                Complete(true);
+                return true;
+            }
+            mistakes.Add(ExtinguisherMistake.WrongNumber);
+            wrongNumbers.Add(n);
+            Raise(ExtinguisherEvent.WrongNumber);
+            return false;
+        }
+
+        // ---------- Internals ----------
+
+        float HoldDuration(ExtinguisherAction action)
+        {
+            switch (action)
+            {
+                case ExtinguisherAction.PickUp: return rules.pickupHoldSeconds;
+                case ExtinguisherAction.LeaveRoom: return rules.leaveHoldSeconds;
+                default: return 0f;
+            }
+        }
+
+        bool IsAvailable(ExtinguisherAction action)
+        {
+            switch (action)
+            {
+                case ExtinguisherAction.PickUp: return CanPickUp;
+                case ExtinguisherAction.LeaveRoom: return CanLeave;
+                default: return false;
+            }
+        }
+
+        void TickHold(float deltaSeconds)
+        {
+            if (Holding == ExtinguisherAction.None) return;
+            if (!IsAvailable(Holding))
+            {
+                StopHold();
+                return;
+            }
+            HoldSeconds += deltaSeconds;
+            if (HoldSeconds < HoldDuration(Holding)) return;
+
+            ExtinguisherAction finished = Holding;
+            StopHold();
+            if (finished == ExtinguisherAction.PickUp)
+            {
+                PickedUp = true;
+                if (!Alarmed) mistakes.Add(ExtinguisherMistake.NoAlarm);
+                Raise(ExtinguisherEvent.PickedUp);
+            }
+            else if (finished == ExtinguisherAction.LeaveRoom)
+            {
+                LeftRoom = true;
+                SetSpraying(false);
+                done.Add(ExtinguisherGood.LeftAndClosedDoor);
+                Raise(ExtinguisherEvent.LeftRoom);
+            }
+        }
+
+        void TickSpray(float deltaSeconds)
+        {
+            bool wantSpray = triggerDown && CanSpray && !LeftRoom;
+            if (wantSpray && !SprayStarted)
+            {
+                SprayStarted = true;
+                if (!DoorBehind()) mistakes.Add(ExtinguisherMistake.WrongSide);
+            }
+            SetSpraying(wantSpray);
+
+            if (Spraying)
+            {
+                float step = Math.Min(deltaSeconds, PowderLeft);
+                PowderLeft -= step;
+                SprayedSeconds += step;
+
+                bool burning = Phase == ExtinguisherPhase.Burning || Phase == ExtinguisherPhase.MustLeave;
+                bool onBase = Aim == AimZone.Base && FireDistance <= rules.sprayRange;
+                if (onBase)
+                {
+                    BaseSeconds += step;
+                    if (Sweeping) SweepSeconds += step;
+                }
+                else
+                {
+                    WastedSeconds += step;
+                }
+
+                bool onFlames = Aim == AimZone.Flames && FireDistance <= rules.sprayRange && rules.damageFlames > 0f;
+                if (burning && (onBase || onFlames) && FireHealth > 0f)
+                {
+                    float rate = onBase ? (Sweeping ? rules.damageSweepingBase : rules.damageStillBase) : rules.damageFlames;
+                    FireHealth = Math.Max(0f, FireHealth - rate * step);
+                    if (FireHealth <= 0f)
+                    {
+                        Phase = ExtinguisherPhase.Out;
+                        SetSpraying(false);
+                        done.Add(ExtinguisherGood.Extinguished);
+                        Raise(ExtinguisherEvent.Extinguished);
+                        return;
+                    }
+                }
+
+                if (PowderLeft <= 0f)
+                {
+                    SetSpraying(false);
+                    if (!FireOut && Phase == ExtinguisherPhase.Burning) EnterMustLeave(ExtinguisherEvent.OutOfPowder);
+                }
+            }
+            else if (SprayStarted && !FireOut && Phase != ExtinguisherPhase.Smouldering && FireHealth < rules.fireHealth)
+            {
+                FireHealth = Math.Min(rules.fireHealth, FireHealth + rules.regrowPerSecond * deltaSeconds);
+            }
+        }
+
+        void TickTooClose(float deltaSeconds)
+        {
+            if (FireOut || !FlamesShown || FireDistance >= rules.tooCloseDistance)
+            {
+                closeSeconds = 0f;
+                return;
+            }
+            closeSeconds += deltaSeconds;
+            if (closeSeconds > rules.tooCloseSeconds && !mistakes.Contains(ExtinguisherMistake.TooClose))
+                mistakes.Add(ExtinguisherMistake.TooClose);
+        }
+
+        void UpdateSweep(AimDirection aim, float deltaSeconds)
+        {
+            if (aim.X * aim.X + aim.Z * aim.Z < 1e-6f) return;
+            float yaw = (float)(Math.Atan2(aim.X, aim.Z) * 180.0 / Math.PI);
+            if (hasYaw)
+            {
+                float d = yaw - lastYaw;
+                while (d > 180f) d -= 360f;
+                while (d < -180f) d += 360f;
+                if (Math.Abs(d) / deltaSeconds >= rules.sweepMinDegreesPerSecond) lastTurnTime = Elapsed;
+            }
+            hasYaw = true;
+            lastYaw = yaw;
+            Sweeping = Elapsed - lastTurnTime <= rules.sweepIdleSeconds;
+        }
+
+        void SetSpraying(bool on)
+        {
+            if (on == Spraying) return;
+            Spraying = on;
+            Raise(on ? ExtinguisherEvent.SprayStarted : ExtinguisherEvent.SprayStopped);
+        }
+
+        bool DoorBehind()
+        {
+            float fx = layout.Fire.X - Player.X, fz = layout.Fire.Z - Player.Z;
+            float dx = layout.Door.X - Player.X, dz = layout.Door.Z - Player.Z;
+            float lf = (float)Math.Sqrt(fx * fx + fz * fz), ld = (float)Math.Sqrt(dx * dx + dz * dz);
+            if (lf < 1e-4f || ld < 1e-4f) return true;
+            float cos = (fx * dx + fz * dz) / (lf * ld);
+            return cos <= (float)Math.Cos(rules.doorBehindMinAngle * Math.PI / 180.0) + 1e-4f;
+        }
+
+        void EnterMustLeave(ExtinguisherEvent reason)
+        {
+            Phase = ExtinguisherPhase.MustLeave;
+            MustLeaveSeconds = 0f;
+            SetSpraying(false);
+            Raise(reason);
+        }
+
+        void ScorePowder()
+        {
+            if (SprayedSeconds <= 0f) return;
+            if (WastedSeconds / SprayedSeconds > rules.maxWastedShare) mistakes.Add(ExtinguisherMistake.WastedPowder);
+            else done.Add(ExtinguisherGood.AimedAtBase);
+            if (BaseSeconds > 0f && SweepSeconds / BaseSeconds >= 0.5f) done.Add(ExtinguisherGood.Swept);
+        }
+
+        float RawScore()
+        {
+            return DrillRules.Score(0, mistakes.Count, Elapsed, rules.timeGraceSeconds,
+                tuning.scoreBase, tuning.hazardPenalty, tuning.wrongActionPenalty, tuning.timePenaltyPerSecond);
+        }
+
+        void Complete(bool escaped)
+        {
+            SetSpraying(false);
+            StopHold();
+            ScorePowder();
+            if (!Alarmed && !mistakes.Contains(ExtinguisherMistake.NoAlarm)) mistakes.Add(ExtinguisherMistake.NoAlarm);
+            Escaped = escaped;
+            Phase = ExtinguisherPhase.Finished;
+            Score = RawScore();
+            if (escaped) Score = Math.Min(Score, rules.escapeMaxScore);
+            Passed = Score >= tuning.passScore;
+            Stars = DrillRules.Stars(Score, Passed, tuning.star3Score, tuning.star2Score, tuning.star1Score);
+        }
+
+        void FailWith(ExtinguisherFail reason)
+        {
+            SetSpraying(false);
+            StopHold();
+            ScorePowder();
+            Phase = ExtinguisherPhase.Finished;
+            Passed = false;
+            Fail = reason;
+            Score = RawScore();
+            Stars = 0;
+            Raise(ExtinguisherEvent.Failed);
+        }
+
+        void Raise(ExtinguisherEvent e)
+        {
+            Changed?.Invoke(e);
+        }
+
+        static float Sq(float v) => v * v;
+        static float Clamp01(float v) => v < 0f ? 0f : v > 1f ? 1f : v;
+    }
+}

@@ -77,6 +77,7 @@ namespace FireSafety
         DrillTuning T;
         ScenarioDefinition scenario;
         DrillScreens ui;
+        DrillHudKit hud;
         AlarmSynth sound;
         readonly FrameStats stats = new FrameStats();
         readonly List<ARRaycastHit> arHits = new List<ARRaycastHit>();
@@ -120,6 +121,7 @@ namespace FireSafety
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
 
             ui = new DrillScreens(transform, kit.Font);
+            hud = new DrillHudKit(transform, kit.Font, 12);
             sound = gameObject.AddComponent<AlarmSynth>();
             GoHome();
         }
@@ -128,6 +130,7 @@ namespace FireSafety
         {
             float dt = Time.deltaTime;
             ui.Tick(Time.unscaledDeltaTime);
+            hud.Tick(Time.unscaledDeltaTime);
             if (stats.Tick(Time.unscaledDeltaTime)) ApplyEmission();
 
             bool tapped = TryGetWorldTap(out Vector2 tap);
@@ -143,13 +146,18 @@ namespace FireSafety
                     if (tapped) TapCalibrateEnd(tap);
                     break;
                 case DrillPhase.MarkOpenings:
-                    if (tapped) TapMarkOpening(tap);
+                    if (tapped)
+                    {
+                        if (FireMode) TapMarkFire(tap);
+                        else TapMarkOpening(tap);
+                    }
                     break;
                 case DrillPhase.Countdown:
                     UpdateCountdown(dt);
                     break;
                 case DrillPhase.Drill:
-                    if (BlockedMode) UpdateBlockedDrill(dt);
+                    if (FireMode) UpdateFireDrill(dt, tapped, tap);
+                    else if (BlockedMode) UpdateBlockedDrill(dt);
                     else UpdateDrill(dt, tapped, tap);
                     break;
             }
@@ -161,6 +169,8 @@ namespace FireSafety
             Pointer pointer = Pointer.current;
             if (pointer == null || !pointer.press.wasPressedThisFrame) return false;
             position = pointer.position.ReadValue();
+            // The new HUD (drill screen, keypad, result card) sits above the old screens and gets the tap first.
+            if (hud.HandleTap(position)) return false;
             return !ui.HandleTap(position);
         }
 
@@ -171,7 +181,9 @@ namespace FireSafety
             ClearStage();
             ClearMarkers();
             ClearBlocked();
+            ClearFire();
             sound.StopAll();
+            hud.Hide();
             SetPlanesVisible(true);
             phase = DrillPhase.Home;
             ui.ShowHome(GoScenarioMenu);
@@ -376,6 +388,11 @@ namespace FireSafety
 
         void StartDrill()
         {
+            if (FireMode)
+            {
+                StartFireDrill();
+                return;
+            }
             if (BlockedMode)
             {
                 StartBlockedDrill();

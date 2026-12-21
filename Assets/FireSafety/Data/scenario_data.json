@@ -41,16 +41,96 @@
       "description": "Đám cháy bùng lên ở cửa A, khói đang lan xuống. Hãy cúi thấp dưới lớp khói, bỏ lại đồ đạc, thoát qua cửa B và đến điểm tập kết.",
       "enabled": true,
       "items": [
-        { "id": "bag", "label": "Ba lô", "kind": "Bag", "u": 0.06, "v": 0.3, "extraForwardMeters": 0.0, "radius": 0.45 },
-        { "id": "extinguisher", "label": "Bình chữa cháy", "kind": "Extinguisher", "u": 0.42, "v": 0.18, "extraForwardMeters": 0.0, "radius": 0.0 },
-        { "id": "fire_door_a", "label": "Đám cháy ở cửa A", "kind": "Fire", "u": -0.4, "v": 0.4, "extraForwardMeters": 0.0, "radius": 1.0 },
-        { "id": "smoke_source", "label": "Nguồn khói", "kind": "SmokeSource", "u": -0.4, "v": 0.4, "extraForwardMeters": 0.0, "radius": 1.0 },
-        { "id": "door_a", "label": "Cửa A (đang cháy)", "kind": "DoorA", "u": -0.5, "v": 0.4, "extraForwardMeters": 0.0, "radius": 1.0 },
-        { "id": "desk_1", "label": "Bàn 1", "kind": "Desk", "u": -0.15, "v": 0.5, "extraForwardMeters": 0.0, "radius": 0.0 },
-        { "id": "desk_2", "label": "Bàn 2", "kind": "Desk", "u": 0.22, "v": 0.4, "extraForwardMeters": 0.0, "radius": 0.0 },
-        { "id": "desk_3", "label": "Bàn 3", "kind": "Desk", "u": 0.18, "v": 0.68, "extraForwardMeters": 0.0, "radius": 0.0 },
-        { "id": "door_b", "label": "Cửa B (lối thoát)", "kind": "DoorB", "u": 0.0, "v": 1.0, "extraForwardMeters": 0.0, "radius": 0.8 },
-        { "id": "assembly_point", "label": "Điểm tập kết", "kind": "Assembly", "u": 0.0, "v": 1.0, "extraForwardMeters": 1.5, "radius": 0.8 }
+        {
+          "id": "bag",
+          "label": "Ba lô",
+          "kind": "Bag",
+          "u": 0.06,
+          "v": 0.3,
+          "extraForwardMeters": 0.0,
+          "radius": 0.45
+        },
+        {
+          "id": "extinguisher",
+          "label": "Bình chữa cháy",
+          "kind": "Extinguisher",
+          "u": 0.42,
+          "v": 0.18,
+          "extraForwardMeters": 0.0,
+          "radius": 0.0
+        },
+        {
+          "id": "fire_door_a",
+          "label": "Đám cháy ở cửa A",
+          "kind": "Fire",
+          "u": -0.4,
+          "v": 0.4,
+          "extraForwardMeters": 0.0,
+          "radius": 1.0
+        },
+        {
+          "id": "smoke_source",
+          "label": "Nguồn khói",
+          "kind": "SmokeSource",
+          "u": -0.4,
+          "v": 0.4,
+          "extraForwardMeters": 0.0,
+          "radius": 1.0
+        },
+        {
+          "id": "door_a",
+          "label": "Cửa A (đang cháy)",
+          "kind": "DoorA",
+          "u": -0.5,
+          "v": 0.4,
+          "extraForwardMeters": 0.0,
+          "radius": 1.0
+        },
+        {
+          "id": "desk_1",
+          "label": "Bàn 1",
+          "kind": "Desk",
+          "u": -0.15,
+          "v": 0.5,
+          "extraForwardMeters": 0.0,
+          "radius": 0.0
+        },
+        {
+          "id": "desk_2",
+          "label": "Bàn 2",
+          "kind": "Desk",
+          "u": 0.22,
+          "v": 0.4,
+          "extraForwardMeters": 0.0,
+          "radius": 0.0
+        },
+        {
+          "id": "desk_3",
+          "label": "Bàn 3",
+          "kind": "Desk",
+          "u": 0.18,
+          "v": 0.68,
+          "extraForwardMeters": 0.0,
+          "radius": 0.0
+        },
+        {
+          "id": "door_b",
+          "label": "Cửa B (lối thoát)",
+          "kind": "DoorB",
+          "u": 0.0,
+          "v": 1.0,
+          "extraForwardMeters": 0.0,
+          "radius": 0.8
+        },
+        {
+          "id": "assembly_point",
+          "label": "Điểm tập kết",
+          "kind": "Assembly",
+          "u": 0.0,
+          "v": 1.0,
+          "extraForwardMeters": 1.5,
+          "radius": 0.8
+        }
       ]
     },
     {
@@ -66,21 +146,231 @@
       "description": "Lửa bùng lên ngoài hành lang, chặn cửa duy nhất của lớp học tầng 4. Không mở cửa nóng, chèn khe cửa, đóng cửa sổ phía hành lang, ra cửa sổ phía bãi đỗ xe ra hiệu và gọi 114.",
       "enabled": true,
       "items": [
-        { "id": "main_door", "label": "Cửa kính chính (gần bảng)", "kind": "MainDoor", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 1.3, "z": 0.0, "width": 0.9, "depth": 0.0, "bottom": 0.0, "height": 2.1 },
-        { "id": "corridor_window_1", "label": "Cửa sổ hẹp có song (cạnh bảng)", "kind": "CorridorWindow", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 0.4, "z": 0.0, "width": 0.4, "depth": 0.0, "bottom": 1.0, "height": 1.4 },
-        { "id": "corridor_window_2", "label": "Cửa sổ trượt hành lang 1", "kind": "CorridorWindow", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 3.2, "z": 0.0, "width": 1.6, "depth": 0.0, "bottom": 1.0, "height": 1.1 },
-        { "id": "corridor_window_3", "label": "Cửa sổ trượt hành lang 2", "kind": "CorridorWindow", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 5.2, "z": 0.0, "width": 1.6, "depth": 0.0, "bottom": 1.0, "height": 1.1 },
-        { "id": "outside_window_1", "label": "Cửa sổ có rèm 1", "kind": "OutsideWindow", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 2.4, "z": 6.8, "width": 2.0, "depth": 0.0, "bottom": 0.9, "height": 1.4 },
-        { "id": "outside_window_2", "label": "Cửa sổ có rèm 2", "kind": "OutsideWindow", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 4.8, "z": 6.8, "width": 2.0, "depth": 0.0, "bottom": 0.9, "height": 1.4 },
-        { "id": "lectern", "label": "Bàn giáo viên", "kind": "Lectern", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 0.9, "z": 4.4, "width": 1.2, "depth": 0.6, "bottom": 0.75, "height": 0.75 },
-        { "id": "desk_1", "label": "Bàn 1", "kind": "Desk", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 2.4, "z": 1.8, "width": 1.0, "depth": 0.5, "bottom": 0.0, "height": 0.75 },
-        { "id": "desk_2", "label": "Bàn 2", "kind": "Desk", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 2.4, "z": 5.0, "width": 1.0, "depth": 0.5, "bottom": 0.0, "height": 0.75 },
-        { "id": "desk_3", "label": "Bàn 3", "kind": "Desk", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 3.5, "z": 1.8, "width": 1.0, "depth": 0.5, "bottom": 0.0, "height": 0.75 },
-        { "id": "desk_4", "label": "Bàn 4", "kind": "Desk", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 3.5, "z": 5.0, "width": 1.0, "depth": 0.5, "bottom": 0.0, "height": 0.75 },
-        { "id": "desk_5", "label": "Bàn 5", "kind": "Desk", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 4.6, "z": 1.8, "width": 1.0, "depth": 0.5, "bottom": 0.0, "height": 0.75 },
-        { "id": "desk_6", "label": "Bàn 6", "kind": "Desk", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 4.6, "z": 5.0, "width": 1.0, "depth": 0.5, "bottom": 0.0, "height": 0.75 },
-        { "id": "desk_7", "label": "Bàn 7", "kind": "Desk", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 5.7, "z": 1.8, "width": 1.0, "depth": 0.5, "bottom": 0.0, "height": 0.75 },
-        { "id": "desk_8", "label": "Bàn 8", "kind": "Desk", "u": 0.0, "v": 0.0, "extraForwardMeters": 0.0, "radius": 0.0, "x": 5.7, "z": 5.0, "width": 1.0, "depth": 0.5, "bottom": 0.0, "height": 0.75 }
+        {
+          "id": "main_door",
+          "label": "Cửa kính chính (gần bảng)",
+          "kind": "MainDoor",
+          "u": 0.0,
+          "v": 0.0,
+          "extraForwardMeters": 0.0,
+          "radius": 0.0,
+          "x": 1.3,
+          "z": 0.0,
+          "width": 0.9,
+          "depth": 0.0,
+          "bottom": 0.0,
+          "height": 2.1
+        },
+        {
+          "id": "corridor_window_1",
+          "label": "Cửa sổ hẹp có song (cạnh bảng)",
+          "kind": "CorridorWindow",
+          "u": 0.0,
+          "v": 0.0,
+          "extraForwardMeters": 0.0,
+          "radius": 0.0,
+          "x": 0.4,
+          "z": 0.0,
+          "width": 0.4,
+          "depth": 0.0,
+          "bottom": 1.0,
+          "height": 1.4
+        },
+        {
+          "id": "corridor_window_2",
+          "label": "Cửa sổ trượt hành lang 1",
+          "kind": "CorridorWindow",
+          "u": 0.0,
+          "v": 0.0,
+          "extraForwardMeters": 0.0,
+          "radius": 0.0,
+          "x": 3.2,
+          "z": 0.0,
+          "width": 1.6,
+          "depth": 0.0,
+          "bottom": 1.0,
+          "height": 1.1
+        },
+        {
+          "id": "corridor_window_3",
+          "label": "Cửa sổ trượt hành lang 2",
+          "kind": "CorridorWindow",
+          "u": 0.0,
+          "v": 0.0,
+          "extraForwardMeters": 0.0,
+          "radius": 0.0,
+          "x": 5.2,
+          "z": 0.0,
+          "width": 1.6,
+          "depth": 0.0,
+          "bottom": 1.0,
+          "height": 1.1
+        },
+        {
+          "id": "outside_window_1",
+          "label": "Cửa sổ có rèm 1",
+          "kind": "OutsideWindow",
+          "u": 0.0,
+          "v": 0.0,
+          "extraForwardMeters": 0.0,
+          "radius": 0.0,
+          "x": 2.4,
+          "z": 6.8,
+          "width": 2.0,
+          "depth": 0.0,
+          "bottom": 0.9,
+          "height": 1.4
+        },
+        {
+          "id": "outside_window_2",
+          "label": "Cửa sổ có rèm 2",
+          "kind": "OutsideWindow",
+          "u": 0.0,
+          "v": 0.0,
+          "extraForwardMeters": 0.0,
+          "radius": 0.0,
+          "x": 4.8,
+          "z": 6.8,
+          "width": 2.0,
+          "depth": 0.0,
+          "bottom": 0.9,
+          "height": 1.4
+        },
+        {
+          "id": "lectern",
+          "label": "Bàn giáo viên",
+          "kind": "Lectern",
+          "u": 0.0,
+          "v": 0.0,
+          "extraForwardMeters": 0.0,
+          "radius": 0.0,
+          "x": 0.9,
+          "z": 4.4,
+          "width": 1.2,
+          "depth": 0.6,
+          "bottom": 0.75,
+          "height": 0.75
+        },
+        {
+          "id": "desk_1",
+          "label": "Bàn 1",
+          "kind": "Desk",
+          "u": 0.0,
+          "v": 0.0,
+          "extraForwardMeters": 0.0,
+          "radius": 0.0,
+          "x": 2.4,
+          "z": 1.8,
+          "width": 1.0,
+          "depth": 0.5,
+          "bottom": 0.0,
+          "height": 0.75
+        },
+        {
+          "id": "desk_2",
+          "label": "Bàn 2",
+          "kind": "Desk",
+          "u": 0.0,
+          "v": 0.0,
+          "extraForwardMeters": 0.0,
+          "radius": 0.0,
+          "x": 2.4,
+          "z": 5.0,
+          "width": 1.0,
+          "depth": 0.5,
+          "bottom": 0.0,
+          "height": 0.75
+        },
+        {
+          "id": "desk_3",
+          "label": "Bàn 3",
+          "kind": "Desk",
+          "u": 0.0,
+          "v": 0.0,
+          "extraForwardMeters": 0.0,
+          "radius": 0.0,
+          "x": 3.5,
+          "z": 1.8,
+          "width": 1.0,
+          "depth": 0.5,
+          "bottom": 0.0,
+          "height": 0.75
+        },
+        {
+          "id": "desk_4",
+          "label": "Bàn 4",
+          "kind": "Desk",
+          "u": 0.0,
+          "v": 0.0,
+          "extraForwardMeters": 0.0,
+          "radius": 0.0,
+          "x": 3.5,
+          "z": 5.0,
+          "width": 1.0,
+          "depth": 0.5,
+          "bottom": 0.0,
+          "height": 0.75
+        },
+        {
+          "id": "desk_5",
+          "label": "Bàn 5",
+          "kind": "Desk",
+          "u": 0.0,
+          "v": 0.0,
+          "extraForwardMeters": 0.0,
+          "radius": 0.0,
+          "x": 4.6,
+          "z": 1.8,
+          "width": 1.0,
+          "depth": 0.5,
+          "bottom": 0.0,
+          "height": 0.75
+        },
+        {
+          "id": "desk_6",
+          "label": "Bàn 6",
+          "kind": "Desk",
+          "u": 0.0,
+          "v": 0.0,
+          "extraForwardMeters": 0.0,
+          "radius": 0.0,
+          "x": 4.6,
+          "z": 5.0,
+          "width": 1.0,
+          "depth": 0.5,
+          "bottom": 0.0,
+          "height": 0.75
+        },
+        {
+          "id": "desk_7",
+          "label": "Bàn 7",
+          "kind": "Desk",
+          "u": 0.0,
+          "v": 0.0,
+          "extraForwardMeters": 0.0,
+          "radius": 0.0,
+          "x": 5.7,
+          "z": 1.8,
+          "width": 1.0,
+          "depth": 0.5,
+          "bottom": 0.0,
+          "height": 0.75
+        },
+        {
+          "id": "desk_8",
+          "label": "Bàn 8",
+          "kind": "Desk",
+          "u": 0.0,
+          "v": 0.0,
+          "extraForwardMeters": 0.0,
+          "radius": 0.0,
+          "x": 5.7,
+          "z": 5.0,
+          "width": 1.0,
+          "depth": 0.5,
+          "bottom": 0.0,
+          "height": 0.75
+        }
       ],
       "roomWidth": 6.8,
       "roomDepth": 6.8,
@@ -167,6 +457,93 @@
           ],
           "correctIndex": 0,
           "explanation": "Lực lượng cứu hộ cần biết chính xác bạn ở đâu để tiếp cận nhanh nhất, ví dụ: tầng 4, phòng …, cửa sổ phía bãi đỗ xe."
+        }
+      ]
+    },
+    {
+      "id": "small_fire",
+      "title": "Kịch bản 4: Đám cháy nhỏ trong lớp",
+      "description": "Thùng rác cạnh bục giảng bén lửa. Hô hoạn, kiểm tra bình bột ABC và dập lửa theo 4 bước PASS; lửa lan hoặc hết bột thì rời phòng, đóng cửa và gọi 114.",
+      "enabled": true,
+      "items": [],
+      "roomWidth": 0,
+      "roomDepth": 0,
+      "extinguisher": {
+        "smokeOnlySeconds": 5,
+        "spreadSeconds": 55,
+        "leaveAfterSpreadSeconds": 20,
+        "timeoutSeconds": 120,
+        "timeGraceSeconds": 60,
+        "escapeMaxScore": 80,
+        "powderSeconds": 12,
+        "damageSweepingBase": 35,
+        "damageStillBase": 18,
+        "damageFlames": 8,
+        "regrowPerSecond": 3,
+        "fireRadius": 0.3,
+        "aimMargin": 0.45,
+        "floorSkirt": 0.5,
+        "baseHeight": 0.6,
+        "sprayRange": 3.5,
+        "sweepMinDegreesPerSecond": 12,
+        "sweepIdleSeconds": 1.5,
+        "watchSeconds": 5
+      },
+      "quiz": [
+        {
+          "question": "Bước đầu tiên của PASS là gì?",
+          "options": [
+            "Rút chốt an toàn",
+            "Bóp cò thử",
+            "Lắc bình",
+            "Mở nắp bình"
+          ],
+          "correctIndex": 0,
+          "explanation": "Còn chốt thì cò bị khóa, không phun được. Rút chốt luôn là việc đầu tiên."
+        },
+        {
+          "question": "Phải hướng loa phun vào đâu?",
+          "options": [
+            "Gốc lửa",
+            "Ngọn lửa",
+            "Khói",
+            "Trần nhà phía trên đám cháy"
+          ],
+          "correctIndex": 0,
+          "explanation": "Bột chỉ dập được khi phủ vào chỗ vật đang cháy, tức là gốc lửa."
+        },
+        {
+          "question": "Nên đứng cách đám cháy bao xa khi bắt đầu phun?",
+          "options": [
+            "Khoảng 1,5–2 m, lửa nhỏ dần thì tiến lại gần",
+            "Sát đám cháy để phun trúng",
+            "Càng xa càng tốt, trên 5 m",
+            "Không quan trọng"
+          ],
+          "correctIndex": 0,
+          "explanation": "Quá gần thì bị nóng và bột thổi tung vật cháy; quá xa thì bột không tới."
+        },
+        {
+          "question": "Kim đồng hồ áp suất chỉ vào vạch đỏ thì sao?",
+          "options": [
+            "Bình không đủ áp suất, cần nạp lại, tìm bình khác",
+            "Bình đầy, dùng được",
+            "Phải lắc mạnh rồi dùng",
+            "Vạch đỏ là bình mới"
+          ],
+          "correctIndex": 0,
+          "explanation": "Kim phải nằm ở vạch xanh. Vạch đỏ nghĩa là bình không còn đủ áp suất để phun."
+        },
+        {
+          "question": "Bình đã hết bột mà lửa vẫn cháy, bạn làm gì?",
+          "options": [
+            "Rời phòng, đóng cửa sau lưng và gọi 114",
+            "Đi tìm bình khác ở tầng dưới rồi quay lại",
+            "Dùng áo đập lửa",
+            "Đứng chờ lửa tự tắt"
+          ],
+          "correctIndex": 0,
+          "explanation": "Đóng cửa làm chậm đám cháy và khói; việc dập tiếp là của lực lượng chữa cháy."
         }
       ]
     }

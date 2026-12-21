@@ -90,6 +90,9 @@ namespace FireSafety
         /// <summary>Rules of the "only exit blocked" scenario; unused by the others.</summary>
         public BlockedExitTuning blockedExit = new BlockedExitTuning();
 
+        /// <summary>Rules of the "small fire in the classroom" scenario (extinguisher); unused by the others.</summary>
+        public ExtinguisherTuning extinguisher = new ExtinguisherTuning();
+
         /// <summary>Debrief questions for this scenario. Empty = use the shared quiz of the database.</summary>
         public QuizQuestion[] quiz = new QuizQuestion[0];
 
@@ -146,6 +149,7 @@ namespace FireSafety
                 if (s.items == null) s.items = new ScenarioItem[0];
                 if (s.quiz == null) s.quiz = new QuizQuestion[0];
                 if (s.blockedExit == null) s.blockedExit = new BlockedExitTuning();
+                if (s.extinguisher == null) s.extinguisher = new ExtinguisherTuning();
             }
             return db;
         }

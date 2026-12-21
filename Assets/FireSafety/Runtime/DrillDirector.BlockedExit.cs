@@ -30,12 +30,19 @@ namespace FireSafety
         }
 
         readonly List<MarkedOpening> marks = new List<MarkedOpening>();
-        readonly List<HudAction> hudActions = new List<HudAction>();
         int hudActionMask = -1;
         MarkedOpening markedDoor;
         Vector3 doorInward = Vector3.forward;
         bool handleMarked;
         OpeningType windowMarkType = OpeningType.CorridorWindow;
+
+        // Hand gestures on the door handle: touch and hold = back of the hand on the door; drag down = turn the handle.
+        bool handleTouch;
+        bool handleTesting;
+        Vector2 handleTouchStart;
+        float handleTurn;
+        float handleHapticTimer;
+        int handleTurnStep;
         Vector3 handlePoint;
         GameObject handleMarker;
         float planeHideTimer;
@@ -51,7 +58,7 @@ namespace FireSafety
         bool blockedHintWarning;
         float blockedHintTimer;
         int blockedShownSecond = -1;
-        string blockedTimer = "00:00";
+        const string AirMeterId = "air";
 
         BlockedExitTuning BlockedRules => scenario != null && scenario.blockedExit != null ? scenario.blockedExit : new BlockedExitTuning();
 
@@ -61,13 +68,20 @@ namespace FireSafety
 
         void GoAfterScan()
         {
-            if (BlockedMode) GoMarkOpenings();
+            if (FireMode) GoMarkFire();
+            else if (BlockedMode) GoMarkOpenings();
             else GoCalibrateStart();
         }
 
         /// <summary>Play again: same marks for the blocked-exit scenario, a new S/E calibration for scenario 1.</summary>
         void RestartScenario()
         {
+            if (FireMode)
+            {
+                if (fireLayout != null) BeginFireCountdown();
+                else GoMarkFire();
+                return;
+            }
             if (BlockedMode)
             {
                 if (blockedLayout != null) BeginBlockedCountdown();
@@ -441,6 +455,7 @@ namespace FireSafety
             ClearStage();
             ClearBlockedRun();
             ui.HideKeypad();
+            hud.Hide();
 
             var corridorPoints = new List<Vector3>();
             var corridorBottoms = new List<float>();
@@ -477,7 +492,6 @@ namespace FireSafety
             blockedHintWarning = true;
             blockedHintTimer = 0f;
             blockedShownSecond = -1;
-            blockedTimer = "00:00";
 
             phase = DrillPhase.Countdown;
             countdown = T.countdownSeconds;
@@ -490,10 +504,17 @@ namespace FireSafety
             phase = DrillPhase.Drill;
             stats.Reset();
             SetPlanesVisible(false);
-            ui.ShowActionHud(GoHome);
+            // New HUD (DrillHudKit): translucent top bar, one hint, KHÍ THỞ meter, round main button in thumb reach.
+            ui.Clear();
+            hud.Show(VNBlockedExit.HudTitle, true, GoHome);
+            hud.SetMeter(AirMeterId, VNBlockedExit.AirMeter, 1f, HudTone.Safe);
             hudActionMask = -1;
             planeHideTimer = 0f;
             SetOcclusion(BlockedRules.useOcclusion);
+            handleTouch = false;
+            handleTesting = false;
+            handleTurn = 0f;
+            handleTurnStep = 0;
             sound.StartDrill();
             SetBlockedHint(VNBlockedExit.Alarm, true, 4f);
         }
@@ -507,8 +528,17 @@ namespace FireSafety
             // Hold buttons: the action runs while a finger stays on its button.
             string heldId = null;
             Pointer pointer = Pointer.current;
-            if (pointer != null && pointer.press.isPressed) heldId = ui.HeldActionId(pointer.position.ReadValue());
+            bool pressed = pointer != null && pointer.press.isPressed;
+            Vector2 pointerPos = pressed ? pointer.position.ReadValue() : Vector2.zero;
+            if (pressed) heldId = hud.HeldActionId(pointerPos);
+            UpdateHandleGesture(pressed, pressed && pointer.press.wasPressedThisFrame, pointerPos, dt);
+            if (blocked.Finished)
+            {
+                FinishBlocked();
+                return;
+            }
             BlockedExitAction want = ActionFromId(heldId);
+            if (want == BlockedExitAction.None && handleTesting) want = BlockedExitAction.TestDoor;
             if (want != BlockedExitAction.None)
             {
                 if (blocked.Holding != want) blocked.StartHold(want);
@@ -534,6 +564,11 @@ namespace FireSafety
             ui.SetVignette((1f - blocked.Air) * 0.9f);
 
             blockedStage.Sync(blocked, cam, Time.time);
+            var pose = handleTouch
+                ? (handleTurn > 0.12f ? BlockedExitStage.HandPose.Grip : BlockedExitStage.HandPose.BackOfHand)
+                : (blocked.Holding == BlockedExitAction.TestDoor ? BlockedExitStage.HandPose.BackOfHand : BlockedExitStage.HandPose.None);
+            blockedStage.SetHand(pose, handleTurn, dt);
+            HandleHaptics(pose, dt);
             UpdateGuide(cam);
 
             // Planes found during the drill would show their dots: hide them every half second.
@@ -547,18 +582,94 @@ namespace FireSafety
             sound.Tick(distFire, blocked.InSmoke, dt);
 
             RefreshBlockedActions();
-            ui.SetHoldProgress(blocked.Holding != BlockedExitAction.None ? heldId : null, blocked.HoldProgress);
+            hud.SetHoldProgress(blocked.Holding != BlockedExitAction.None ? heldId : null, blocked.HoldProgress);
 
-            int second = Mathf.FloorToInt(blocked.Elapsed);
-            if (second != blockedShownSecond)
+            // Top bar: time left (amber in the last 30 s) and the six progress dots.
+            int left = Mathf.Max(0, Mathf.CeilToInt(T.timeoutSeconds - blocked.Elapsed));
+            if (left != blockedShownSecond)
             {
-                blockedShownSecond = second;
-                blockedTimer = DrillRules.FormatClock(second);
+                blockedShownSecond = left;
+                hud.SetTimer(left, left <= 30);
             }
+            HudSteps steps = HudProgress.BlockedExit(blocked);
+            hud.SetProgress(steps.Done, steps.Total, steps.Current);
+            hud.SetMeter(AirMeterId, VNBlockedExit.AirMeter, blocked.Air, HudProgress.Level(blocked.Air));
+
             blockedHintTimer -= dt;
             bool timed = blockedHintTimer > 0f;
             string hint = timed ? blockedHint : VNBlockedExit.StandingHint(blocked, BlockedRules);
-            ui.UpdateHud(blockedTimer, hint, timed && blockedHintWarning, blocked.Air, stats.Label, stats.PerfLevel > 0);
+            HudTone tone = HudTone.Info;
+            if (timed && blockedHintWarning) tone = hint == VNBlockedExit.DoorHot || hint == VNBlockedExit.HandleStillHot ? HudTone.Danger : HudTone.Warn;
+            hud.SetHint(hint, tone);
+        }
+
+        /// <summary>
+        /// Touch and hold on the virtual handle: the back of the hand goes on the door (same as holding "Thử cửa").
+        /// Dragging down from the handle turns it; a full turn opens the door.
+        /// </summary>
+        void UpdateHandleGesture(bool pressed, bool pressedNow, Vector2 pos, float dt)
+        {
+            if (!pressed || hud.KeypadOpen)
+            {
+                handleTouch = false;
+                handleTesting = false;
+                handleTurn = Mathf.MoveTowards(handleTurn, 0f, dt * 4f);
+                handleTurnStep = 0;
+                return;
+            }
+            if (!handleTouch)
+            {
+                if (!pressedNow || hud.IsOverUi(pos) || !TouchesHandle(pos)) return;
+                if (!blocked.NearDoor)
+                {
+                    SetBlockedHint(VNBlockedExit.HandleTooFar, false, 2f);
+                    return;
+                }
+                handleTouch = true;
+                handleTouchStart = pos;
+                handleTurn = 0f;
+                handleTurnStep = 0;
+                Haptics.Play(Haptics.Strength.Light);
+                if (blocked.DoorTested) SetBlockedHint(VNBlockedExit.HandleStillHot, true, 2.5f);
+            }
+
+            // Downward drag of about 12 % of the screen height turns the handle all the way.
+            float drag = (handleTouchStart.y - pos.y) / Mathf.Max(1f, Screen.height * 0.12f);
+            handleTurn = Mathf.Clamp01(drag);
+            int step = Mathf.FloorToInt(handleTurn * 4f);
+            if (step > handleTurnStep)
+            {
+                handleTurnStep = step;
+                Haptics.Play(Haptics.Strength.Light, 0.03f);
+            }
+            handleTesting = handleTurn < 0.12f && blocked.CanTestDoor;
+            if (handleTurn >= 0.98f && blocked.CanOpenDoor)
+            {
+                Haptics.Play(Haptics.Strength.Heavy, 0f);
+                blocked.OpenDoor();
+            }
+        }
+
+        /// <summary>True when the touch is on the handle as seen on screen, with a generous margin.</summary>
+        bool TouchesHandle(Vector2 pos)
+        {
+            Vector3 h = blockedStage.HandleCenter;
+            Vector3 sp = arCamera.WorldToScreenPoint(h);
+            if (sp.z <= 0.05f || sp.z > 2.5f) return false;
+            Vector3 edge = arCamera.WorldToScreenPoint(h + arCamera.transform.right * 0.15f);
+            float radius = Mathf.Max(Screen.height * 0.07f, ((Vector2)edge - (Vector2)sp).magnitude);
+            return ((Vector2)sp - pos).magnitude <= radius;
+        }
+
+        /// <summary>Heat felt through the hand: taps that get stronger once the door is known to be hot.</summary>
+        void HandleHaptics(BlockedExitStage.HandPose pose, float dt)
+        {
+            if (pose == BlockedExitStage.HandPose.None) return;
+            handleHapticTimer -= dt;
+            if (handleHapticTimer > 0f) return;
+            bool hot = blocked.Revealed || blocked.DoorTested;
+            handleHapticTimer = hot ? 0.3f : 0.6f;
+            Haptics.Play(hot ? Haptics.Strength.Medium : Haptics.Strength.Light);
         }
 
         static BlockedExitAction ActionFromId(string id)
@@ -573,25 +684,35 @@ namespace FireSafety
             }
         }
 
-        /// <summary>Context buttons for where the learner stands; rebuilt only when the set changes.</summary>
+        /// <summary>
+        /// Buttons for where the learner stands, rebuilt only when the set changes. The safe action of the moment is the
+        /// round main button (bottom right, thumb reach); dangerous actions (open the door, climb out) are red secondary
+        /// buttons placed farther from the thumb; "Gọi điện" is a grey secondary button.
+        /// </summary>
         void RefreshBlockedActions()
         {
             var d = blocked;
-            bool keypadOpen = ui.KeypadOpen;
+            bool keypadOpen = hud.KeypadOpen;
             int mask = (d.CanTestDoor ? 1 : 0) | (d.CanOpenDoor ? 2 : 0) | (d.CanSealDoor ? 4 : 0) | (d.CanCloseWindow ? 8 : 0)
                 | (d.CanSignal ? 16 : 0) | (d.CanClimbOut ? 32 : 0) | (d.CanCall && !keypadOpen ? 64 : 0);
             if (mask == hudActionMask) return;
             hudActionMask = mask;
 
-            hudActions.Clear();
-            if (d.CanTestDoor) hudActions.Add(HudAction.HoldButton(ActTestId, VNBlockedExit.ActTest, DrillScreens.ActionBlue));
-            if (d.CanSealDoor) hudActions.Add(HudAction.HoldButton(ActSealId, VNBlockedExit.ActSeal, DrillScreens.ActionGreen));
-            if (d.CanOpenDoor) hudActions.Add(HudAction.Tap("open", VNBlockedExit.ActOpen, DrillScreens.ActionRed, OnOpenDoorTapped));
-            if (d.CanCloseWindow) hudActions.Add(HudAction.HoldButton(ActCloseId, VNBlockedExit.ActCloseWindow, DrillScreens.ActionGreen));
-            if (d.CanSignal) hudActions.Add(HudAction.HoldButton(ActSignalId, VNBlockedExit.ActSignal, DrillScreens.ActionGreen));
-            if (d.CanClimbOut) hudActions.Add(HudAction.Tap("climb", VNBlockedExit.ActClimb, DrillScreens.ActionRed, OnClimbTapped));
-            if (d.CanCall && !keypadOpen) hudActions.Add(HudAction.Tap("call", VNBlockedExit.ActCall, DrillScreens.ActionBlue, () => ui.ShowKeypad(OnDial)));
-            ui.SetActions(hudActions, mask.ToString());
+            HudButton primary = HudButton.None;
+            if (d.CanSealDoor) primary = HudButton.HoldDown(ActSealId, VNBlockedExit.HudSeal, HudTone.Safe);
+            else if (d.CanTestDoor) primary = HudButton.HoldDown(ActTestId, VNBlockedExit.HudTest, HudTone.Safe);
+            else if (d.CanCloseWindow) primary = HudButton.HoldDown(ActCloseId, VNBlockedExit.HudCloseWindow, HudTone.Safe);
+            else if (d.CanSignal) primary = HudButton.HoldDown(ActSignalId, VNBlockedExit.HudSignal, HudTone.Safe);
+
+            // Slot A is the lower one (nearer the thumb): the call button; slot B above it: the dangerous action.
+            HudButton call = d.CanCall && !keypadOpen ? HudButton.Tap("call", VNBlockedExit.ActCall, HudTone.Neutral, () => hud.ShowKeypad(OnDial, null)) : HudButton.None;
+            HudButton danger = HudButton.None;
+            if (d.CanOpenDoor) danger = HudButton.Tap("open", VNBlockedExit.ActOpen, HudTone.Danger, OnOpenDoorTapped);
+            else if (d.CanClimbOut) danger = HudButton.Tap("climb", VNBlockedExit.ActClimb, HudTone.Danger, OnClimbTapped);
+
+            HudButton a = call.IsEmpty ? danger : call;
+            HudButton b = call.IsEmpty ? HudButton.None : danger;
+            hud.SetActions(primary, a, b, mask.ToString());
         }
 
         void OnOpenDoorTapped()
@@ -608,7 +729,7 @@ namespace FireSafety
         {
             if (blocked == null) return;
             blocked.Dial(number);
-            if (blocked.Called) ui.HideKeypad();
+            hudActionMask = -1;
         }
 
         void OnBlockedEvent(BlockedExitEvent e)
@@ -621,22 +742,28 @@ namespace FireSafety
                     break;
                 case BlockedExitEvent.DoorHot:
                     ui.Flash();
-                    Buzz.Pulse();
+                    Haptics.Play(Haptics.Strength.Heavy, 0f);
                     SetBlockedHint(VNBlockedExit.DoorHot, true, 4f);
                     break;
                 case BlockedExitEvent.DoorSealed:
+                    Haptics.Play(Haptics.Strength.Medium, 0f);
+                    sound.Chime();
                     SetBlockedHint(VNBlockedExit.DoorSealed, false, 3f);
                     break;
                 case BlockedExitEvent.WindowClosed:
+                    sound.Click();
                     if (blocked.OpenCorridorWindows > 0) SetBlockedHint(string.Format(VNBlockedExit.WindowClosedFormat, blocked.OpenCorridorWindows), false, 2.5f);
                     break;
                 case BlockedExitEvent.AllWindowsClosed:
+                    sound.Chime();
                     SetBlockedHint(VNBlockedExit.AllWindowsClosed, false, 3f);
                     break;
                 case BlockedExitEvent.Signaled:
+                    sound.Chime();
                     SetBlockedHint(VNBlockedExit.Signaled, false, 3f);
                     break;
                 case BlockedExitEvent.Called:
+                    sound.Chime();
                     SetBlockedHint(VNBlockedExit.Called, false, 3f);
                     break;
                 case BlockedExitEvent.WrongNumber:
@@ -666,6 +793,7 @@ namespace FireSafety
             sound.StopAll();
             SetPlanesVisible(true);
             ui.HideKeypad();
+            ui.SetVignette(0f);
             SetOcclusion(false);
 
             var d = blocked;
@@ -693,7 +821,22 @@ namespace FireSafety
             lastResult = r;
             resultLogged = false;
             phase = DrillPhase.Result;
-            ui.ShowResult(r, StartQuiz, Retry, LeaveToHome);
+
+            var card = new HudResult
+            {
+                Passed = d.Passed,
+                Title = d.Passed ? VNBlockedExit.Pass : VNBlockedExit.FailTitle,
+                Subtitle = d.Passed ? VNBlockedExit.Rescued : reason,
+                Score = d.Score,
+                Stars = d.Stars,
+                TimeText = DrillRules.FormatClock(Mathf.FloorToInt(d.Elapsed)),
+                Extra = string.Format(VNBlockedExit.MinAirFormat, Mathf.RoundToInt(d.MinAir * 100f))
+            };
+            foreach (var g in d.Done) card.Lines.Add(new ActionLine(true, VNBlockedExit.Good(g)));
+            foreach (var m in d.Mistakes) card.Lines.Add(new ActionLine(false, VNBlockedExit.Bad(m)));
+            hud.Hide();
+            ui.Clear();
+            hud.ShowResult(card, StartQuiz, Retry, LeaveToHome);
         }
 
         /// <summary>Turns the on-screen arrow toward the guide target and names it with its distance.</summary>
@@ -701,7 +844,7 @@ namespace FireSafety
         {
             if (blocked.Finished)
             {
-                ui.SetGuide(false, 0f, string.Empty, Color.white, false);
+                hud.SetGuide(false, 0f, string.Empty, false);
                 return;
             }
             FloorPoint t = blocked.GuideTarget;
@@ -713,7 +856,6 @@ namespace FireSafety
             float angle = Vector3.SignedAngle(fwd, to, Vector3.up);
             bool here = blocked.AtGuideTarget;
             GuideKind kind = blocked.GuideTargetKind;
-            Color c = kind == GuideKind.Door ? new Color(0.4f, 1f, 0.5f) : kind == GuideKind.CorridorWindow ? new Color(1f, 0.8f, 0.3f) : new Color(0.45f, 0.75f, 1f);
             int tenths = Mathf.RoundToInt(to.magnitude * 10f);
             if (tenths != guideTenths || kind != guideKindShown || here != guideHereShown)
             {
@@ -722,7 +864,7 @@ namespace FireSafety
                 guideHereShown = here;
                 guideText = VNBlockedExit.GuideLabel(kind, tenths / 10f, here);
             }
-            ui.SetGuide(true, angle, guideText, c, here);
+            hud.SetGuide(true, angle, guideText, here);
         }
 
         int guideTenths = -1;

@@ -30,6 +30,13 @@ namespace FireSafety
         Material handleMaterial;
         Material handleHaloMaterial;
         Transform handleHalo;
+        Transform handleRoot;
+        Transform leverPivot;
+        float handleTowardCenter = 1f;
+        Vector3 doorInward;
+        Transform flatHand;
+        Transform gripHand;
+        float flatPress;
         Transform towel;
         float towelLength;
         GameObject exitCross;
@@ -40,6 +47,12 @@ namespace FireSafety
         Material beaconRingMaterial;
         Material beaconGemMaterial;
         GuideKind beaconKind = (GuideKind)(-1);
+
+        /// <summary>What the virtual hand is doing at the door handle.</summary>
+        public enum HandPose { None, BackOfHand, Grip }
+
+        /// <summary>Middle of the handle's lever, for touch tests.</summary>
+        public Vector3 HandleCenter => leverPivot != null ? leverPivot.TransformPoint(new Vector3(0.05f * handleTowardCenter, 0f, 0.05f)) : Vector3.zero;
 
         static readonly Color HandleCold = new Color(0.62f, 0.64f, 0.68f);
         static readonly Color HandleHot = new Color(1f, 0.12f, 0.04f);
@@ -155,9 +168,16 @@ namespace FireSafety
             handleRoot.SetParent(root, false);
             handleRoot.SetPositionAndRotation(handlePos, facingRoom);
             float towardCenter = Vector3.Dot(door - handle, right) >= 0f ? 1f : -1f;
+            s.handleRoot = handleRoot;
+            s.handleTowardCenter = towardCenter;
+            s.doorInward = inward;
             Shapes.Primitive(PrimitiveType.Cylinder, handleRoot, "Rosette", new Vector3(0f, 0f, -0.01f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.06f, 0.01f, 0.06f), s.handleMaterial);
-            Shapes.Box(handleRoot, "Neck", new Vector3(0f, 0f, 0.025f), new Vector3(0.02f, 0.02f, 0.05f), s.handleMaterial);
-            Shapes.Box(handleRoot, "Lever", new Vector3(0.06f * towardCenter, 0f, 0.05f), new Vector3(0.14f, 0.022f, 0.022f), s.handleMaterial);
+            // The lever turns about the handle's axis (local Z, out of the door) when the learner drags it down.
+            s.leverPivot = new GameObject("LeverPivot").transform;
+            s.leverPivot.SetParent(handleRoot, false);
+            Shapes.Box(s.leverPivot, "Neck", new Vector3(0f, 0f, 0.025f), new Vector3(0.02f, 0.02f, 0.05f), s.handleMaterial);
+            Shapes.Box(s.leverPivot, "Lever", new Vector3(0.06f * towardCenter, 0f, 0.05f), new Vector3(0.14f, 0.022f, 0.022f), s.handleMaterial);
+            s.BuildHands(kit);
             s.handleHaloMaterial = kit.MakeSmokeLayer(new Color(1f, 0.2f, 0.05f, 0.4f));
             s.handleHalo = Shapes.Primitive(PrimitiveType.Quad, handleRoot, "HeatGlow", new Vector3(0.04f * towardCenter, 0f, 0.07f), Quaternion.Euler(0f, 180f, 0f), new Vector3(0.22f, 0.12f, 1f), s.handleHaloMaterial).transform;
             s.handleHalo.gameObject.SetActive(false);
@@ -323,7 +343,8 @@ namespace FireSafety
                 towel.localScale = new Vector3(k, 1f, 1f);
             }
 
-            if (exitCross.activeSelf != revealed) exitCross.SetActive(revealed);
+            // The red X over EXIT confused testers (21/12): the sign stays plain; the hot door tells the story.
+            if (exitCross.activeSelf) exitCross.SetActive(false);
             for (int i = 0; i < corridorPanes.Count; i++)
             {
                 bool closed = !drill.IsCorridorWindowOpen(i);
@@ -350,6 +371,106 @@ namespace FireSafety
                 beaconGem.localPosition = new Vector3(0f, 1.3f + 0.06f * Mathf.Sin(time * 3f), 0f);
                 beaconGem.localRotation = Quaternion.Euler(45f, time * 90f, 45f);
             }
+        }
+
+        /// <summary>
+        /// Virtual hand at the door: the back of the hand pressed on the door beside the handle (testing the heat),
+        /// or a hand gripping the lever and turning it down by <paramref name="turn01"/> (0 = rest, 1 = fully turned).
+        /// </summary>
+        public void SetHand(HandPose pose, float turn01, float dt)
+        {
+            if (handleRoot == null) return;
+            float angle = -45f * handleTowardCenter * Mathf.Clamp01(turn01);
+            leverPivot.localRotation = Quaternion.Euler(0f, 0f, angle);
+
+            bool flat = pose == HandPose.BackOfHand;
+            flatPress = flat ? Mathf.MoveTowards(flatPress, 1f, dt * 5f) : 0f;
+            if (flatHand != null)
+            {
+                if (flatHand.gameObject.activeSelf != flat) flatHand.gameObject.SetActive(flat);
+                if (flat)
+                {
+                    // Slides in from 6 cm in front of the door and rests on it, above the handle and towards the door's middle.
+                    Vector3 onDoor = handleRoot.TransformPoint(new Vector3(0.05f * handleTowardCenter, 0.13f, -0.035f));
+                    flatHand.position = onDoor + doorInward * (0.06f * (1f - flatPress));
+                }
+            }
+            bool grip = pose == HandPose.Grip;
+            if (gripHand != null && gripHand.gameObject.activeSelf != grip) gripHand.gameObject.SetActive(grip);
+        }
+
+        /// <summary>The two hand poses from the kit's VirtualHand model, or simple stand-ins when it is missing.</summary>
+        void BuildHands(DrillVisualKit kit)
+        {
+            Transform flatSource = null;
+            Transform gripSource = null;
+            if (kit.handPrefab != null)
+            {
+                var model = Object.Instantiate(kit.handPrefab, Root);
+                model.name = "VirtualHand";
+                flatSource = FindDeep(model.transform, "HandFlat");
+                gripSource = FindDeep(model.transform, "HandGrip");
+                if (flatSource != null) flatSource.SetParent(Root, false);
+                if (gripSource != null) gripSource.SetParent(Root, false);
+                Object.Destroy(model);
+            }
+            Material skin = MaterialUtil.CreateLit(new Color(0.86f, 0.64f, 0.52f));
+            if (flatSource == null)
+            {
+                flatSource = new GameObject("HandFlat").transform;
+                flatSource.SetParent(Root, false);
+                Shapes.Box(flatSource, "Palm", new Vector3(0f, 0f, -0.012f), new Vector3(0.085f, 0.1f, 0.022f), skin);
+                for (int i = 0; i < 4; i++)
+                {
+                    Shapes.Box(flatSource, "Finger" + i, new Vector3(-0.03f + 0.02f * i, 0.09f, -0.012f), new Vector3(0.017f, 0.075f, 0.018f), skin);
+                }
+            }
+            if (gripSource == null)
+            {
+                gripSource = new GameObject("HandGrip").transform;
+                gripSource.SetParent(Root, false);
+                Shapes.Box(gripSource, "Fist", new Vector3(0f, 0.005f, 0.02f), new Vector3(0.085f, 0.05f, 0.05f), skin);
+            }
+
+            // Back of the hand on the door, palm and fingers towards the room. The model's palm side is where its
+            // mesh lies relative to its origin (the origin sits on the back of the palm), whatever the importer's handedness.
+            flatHand = new GameObject("BackOfHand").transform;
+            flatHand.SetParent(Root, false);
+            flatHand.rotation = Quaternion.LookRotation(doorInward, Vector3.up);
+            flatSource.SetParent(flatHand, false);
+            flatSource.localPosition = Vector3.zero;
+            flatSource.localRotation = MeshSide(flatSource) < 0f ? Quaternion.Euler(0f, 180f, 0f) : Quaternion.identity;
+            flatHand.gameObject.SetActive(false);
+
+            // Fist around the lever, forearm towards the room; follows the lever as it turns.
+            gripHand = new GameObject("GripHand").transform;
+            gripHand.SetParent(leverPivot, false);
+            gripHand.localPosition = new Vector3(0.07f * handleTowardCenter, 0f, 0.05f);
+            gripHand.localRotation = Quaternion.identity;
+            gripSource.SetParent(gripHand, false);
+            gripSource.localPosition = Vector3.zero;
+            gripSource.localRotation = MeshSide(gripSource) < 0f ? Quaternion.Euler(0f, 180f, 0f) : Quaternion.identity;
+            gripHand.gameObject.SetActive(false);
+        }
+
+        static Transform FindDeep(Transform t, string name)
+        {
+            if (t.name == name) return t;
+            for (int i = 0; i < t.childCount; i++)
+            {
+                Transform found = FindDeep(t.GetChild(i), name);
+                if (found != null) return found;
+            }
+            return null;
+        }
+
+        /// <summary>Sign of the mesh's centre along the object's local Z (which side of its origin the hand lies on).</summary>
+        static float MeshSide(Transform t)
+        {
+            var mf = t.GetComponentInChildren<MeshFilter>();
+            if (mf == null || mf.sharedMesh == null) return 1f;
+            Vector3 c = t.InverseTransformPoint(mf.transform.TransformPoint(mf.sharedMesh.bounds.center));
+            return c.z >= 0f ? 1f : -1f;
         }
 
         public void SetEmissionScale(float scale)

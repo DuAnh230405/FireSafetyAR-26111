@@ -6,7 +6,11 @@ using UnityEngine;
 
 namespace FireSafety
 {
-    /// <summary>Procedural audio: two-tone fire alarm, fire crackle that grows near the fire, cough when breathing smoke.</summary>
+    /// <summary>
+    /// Procedural audio: two-tone fire alarm, fire crackle that grows near the fire, cough when breathing smoke,
+    /// plus short action sounds: a click (pin pulled, item taken), a rising chime (a step done), the hiss of the
+    /// extinguisher while spraying. The alarm can fade out when the danger is over.
+    /// </summary>
     public sealed class AlarmSynth : MonoBehaviour
     {
         const int Rate = 22050;
@@ -15,6 +19,11 @@ namespace FireSafety
         AudioSource cough;
         AudioClip coughClip;
         float coughTimer;
+        AudioSource effects;
+        AudioClip clickClip;
+        AudioClip chimeClip;
+        AudioSource hiss;
+        float alarmTarget = 0.35f;
 
         void Awake()
         {
@@ -22,6 +31,10 @@ namespace FireSafety
             crackle = MakeSource("Crackle", MakeCrackle(), true, 0f);
             coughClip = MakeCough();
             cough = MakeSource("Cough", coughClip, false, 0.8f);
+            clickClip = MakeClick();
+            chimeClip = MakeChime();
+            effects = MakeSource("Effects", null, false, 0.9f);
+            hiss = MakeSource("Hiss", MakeHiss(), true, 0f);
         }
 
         AudioSource MakeSource(string n, AudioClip clip, bool loop, float volume)
@@ -35,11 +48,17 @@ namespace FireSafety
             return s;
         }
 
-        public void StartDrill()
+        /// <param name="withAlarm">False when the learner has to raise the alarm first (the bell starts with StartAlarm).</param>
+        public void StartDrill(bool withAlarm = true)
         {
-            alarm.Play();
+            alarmTarget = 0.35f;
+            alarm.volume = alarmTarget;
+            if (withAlarm) alarm.Play();
+            else alarm.Stop();
             crackle.volume = 0f;
             crackle.Play();
+            hiss.volume = 0f;
+            hiss.Play();
             coughTimer = 0f;
         }
 
@@ -47,11 +66,49 @@ namespace FireSafety
         {
             if (alarm != null) alarm.Stop();
             if (crackle != null) crackle.Stop();
+            if (hiss != null) hiss.Stop();
+        }
+
+        /// <summary>Starts the fire bell (after the learner raised the alarm).</summary>
+        public void StartAlarm()
+        {
+            alarmTarget = 0.35f;
+            alarm.volume = alarmTarget;
+            if (!alarm.isPlaying) alarm.Play();
+        }
+
+        /// <summary>Fades the fire bell out over about a second (fire out, learner outside).</summary>
+        public void FadeAlarm()
+        {
+            alarmTarget = 0f;
+        }
+
+        /// <summary>Short click: pin pulled, extinguisher taken, window shut.</summary>
+        public void Click()
+        {
+            if (effects != null) effects.PlayOneShot(clickClip, 0.9f);
+        }
+
+        /// <summary>Rising two-note chime: a step of the drill done.</summary>
+        public void Chime()
+        {
+            if (effects != null) effects.PlayOneShot(chimeClip, 0.7f);
+        }
+
+        /// <summary>Extinguisher hiss on while spraying.</summary>
+        public void SetSpray(bool on)
+        {
+            if (hiss != null) hiss.volume = on ? 0.55f : 0f;
         }
 
         /// <summary>Call every drill frame.</summary>
         public void Tick(float distanceToFire, bool breathingSmoke, float dt)
         {
+            if (alarm.isPlaying && !Mathf.Approximately(alarm.volume, alarmTarget))
+            {
+                alarm.volume = Mathf.MoveTowards(alarm.volume, alarmTarget, dt * 0.35f);
+                if (alarm.volume <= 0.001f && alarmTarget <= 0f) alarm.Stop();
+            }
             crackle.volume = Mathf.Clamp01(1f - (distanceToFire - 0.5f) / 3.5f) * 0.6f;
             if (breathingSmoke)
             {
@@ -80,6 +137,62 @@ namespace FireSafety
                 data[i] = Mathf.Sin(2f * Mathf.PI * f * i / Rate) * 0.5f * env;
             }
             var clip = AudioClip.Create("Alarm", data.Length, 1, Rate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        static AudioClip MakeClick()
+        {
+            int n = Mathf.RoundToInt(Rate * 0.06f);
+            var data = new float[n];
+            var rng = new System.Random(3);
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)n;
+                float env = Mathf.Exp(-t * 18f);
+                float tone = Mathf.Sin(2f * Mathf.PI * 2400f * i / Rate) * 0.6f;
+                float noise = (float)(rng.NextDouble() * 2.0 - 1.0) * 0.5f;
+                data[i] = (tone + noise) * env * 0.8f;
+            }
+            var clip = AudioClip.Create("Click", n, 1, Rate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        static AudioClip MakeChime()
+        {
+            int note = Mathf.RoundToInt(Rate * 0.14f);
+            var data = new float[note * 2 + Rate / 10];
+            float[] freqs = { 784f, 1175f };
+            for (int k = 0; k < 2; k++)
+            {
+                for (int i = 0; i < note + Rate / 10; i++)
+                {
+                    int j = k * note + i;
+                    if (j >= data.Length) break;
+                    float env = Mathf.Clamp01(i / 150f) * Mathf.Exp(-i / (float)Rate * 9f);
+                    data[j] += Mathf.Sin(2f * Mathf.PI * freqs[k] * i / Rate) * 0.45f * env;
+                }
+            }
+            var clip = AudioClip.Create("Chime", data.Length, 1, Rate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        static AudioClip MakeHiss()
+        {
+            var rng = new System.Random(5);
+            int n = Rate;
+            var data = new float[n];
+            float prev = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                // High-passed noise: the hiss of powder under pressure.
+                data[i] = (white - prev) * 0.35f;
+                prev = white;
+            }
+            var clip = AudioClip.Create("Hiss", n, 1, Rate, false);
             clip.SetData(data, 0);
             return clip;
         }

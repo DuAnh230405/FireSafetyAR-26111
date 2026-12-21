@@ -15,6 +15,8 @@ namespace FireSafety.EditorTools
     {
         const string LargeFlamesPath = "Assets/UnityTechnologies/ParticlePack/EffectExamples/Fire & Explosion Effects/Prefabs/LargeFlames.prefab";
         const string ExitSignPath = "Assets/Prefabs/Prefab_ExitSign.prefab";
+        const string HandPath = "Assets/FireSafety/Models/VirtualHand.glb";
+        const string ExtinguisherModelPath = "Assets/FireSafety/Models/FireExtinguisher_ABC4.glb";
 
         public int callbackOrder => 0;
 
@@ -26,6 +28,8 @@ namespace FireSafety.EditorTools
                 {
                     if (kit.largeFlamesPrefab == null) kit.largeFlamesPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(LargeFlamesPath);
                     if (kit.exitSignPrefab == null) kit.exitSignPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(ExitSignPath);
+                    if (kit.handPrefab == null) kit.handPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(HandPath);
+                    if (kit.extinguisherModelPrefab == null) kit.extinguisherModelPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(ExtinguisherModelPath);
                     if (kit.largeFlamesPrefab == null) Debug.LogWarning("[FireSafety] LargeFlames.prefab not found at " + LargeFlamesPath + ": the blocked-exit fire falls back to the plain flames.");
                 }
             }

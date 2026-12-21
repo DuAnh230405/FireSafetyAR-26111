@@ -141,7 +141,8 @@ namespace FireSafety
             var scaler = canvasGo.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1080f, 1920f);
-            scaler.matchWidthOrHeight = 0.5f;
+            // Match the width like the drill HUD: same size on every phone, taller phones get more free space instead of bigger buttons.
+            scaler.matchWidthOrHeight = 0f;
 
             var root = (RectTransform)canvasGo.transform;
 
@@ -246,13 +247,13 @@ namespace FireSafety
         /// <summary>Top card with a title, body and an error line, over the live camera.</summary>
         public void ShowInstruction(string title, string body, Action onQuit)
         {
-            var col = NewScreen(new Color(0f, 0f, 0f, 0f), 40f, 16f);
-            var card = NewCard(col, 470f);
-            Label(card, title, 48, Color.white, 80f, FontStyle.Bold);
-            instructionBody = Label(card, body, 36, new Color(0.9f, 0.92f, 0.95f), 200f, FontStyle.Normal);
-            instructionError = Label(card, string.Empty, 34, Amber, 110f, FontStyle.Bold);
+            var col = NewScreen(new Color(0f, 0f, 0f, 0f), 32f, 14f);
+            var card = NewCard(col, 420f);
+            Label(card, title, 42, Color.white, 66f, FontStyle.Bold);
+            instructionBody = Label(card, body, 32, new Color(0.9f, 0.92f, 0.95f), 190f, FontStyle.Normal);
+            instructionError = Label(card, string.Empty, 30, Amber, 80f, FontStyle.Bold);
             Spacer(col, 1f);
-            if (onQuit != null) Button(col, VN.QuitButton, Grey, 110f, onQuit);
+            if (onQuit != null) Button(col, VN.QuitButton, Grey, 92f, onQuit);
         }
 
         public void SetInstruction(string body, string error)
@@ -396,6 +397,17 @@ namespace FireSafety
         }
 
         /// <summary>Id of the hold button under the finger, or null. Ignored while the keypad is open.</summary>
+        /// <summary>True when the point is on any button (or the keypad is open), so a touch there is not a touch in the AR scene.</summary>
+        public bool IsOverButton(Vector2 screenPoint)
+        {
+            if (keypad != null) return true;
+            foreach (var b in buttons)
+            {
+                if (b.Rect != null && b.Rect.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(b.Rect, screenPoint, null)) return true;
+            }
+            return HeldActionId(screenPoint) != null;
+        }
+
         public string HeldActionId(Vector2 screenPoint)
         {
             if (keypad != null) return null;
@@ -550,43 +562,38 @@ namespace FireSafety
             string corridorText, string outsideText, Action pickCorridor, Action pickOutside,
             string doneText, Action onDone, string undoText, Action onUndo)
         {
-            var col = NewScreen(new Color(0f, 0f, 0f, 0f), 40f, 16f);
-            var card = NewCard(col, 500f);
-            Label(card, title, 48, Color.white, 80f, FontStyle.Bold);
-            instructionBody = Label(card, body, 32, new Color(0.9f, 0.92f, 0.95f), 200f, FontStyle.Normal);
-            Label(card, note ?? string.Empty, 30, new Color(0.6f, 0.9f, 1f), 80f, FontStyle.Normal);
-            instructionError = Label(card, string.Empty, 32, Amber, 90f, FontStyle.Bold);
+            var col = NewScreen(new Color(0f, 0f, 0f, 0f), 32f, 14f);
+            var card = NewCard(col, 430f);
+            Label(card, title, 42, Color.white, 66f, FontStyle.Bold);
+            instructionBody = Label(card, body, 30, new Color(0.9f, 0.92f, 0.95f), 180f, FontStyle.Normal);
+            Label(card, note ?? string.Empty, 28, new Color(0.6f, 0.9f, 1f), 70f, FontStyle.Normal);
+            instructionError = Label(card, string.Empty, 30, Amber, 70f, FontStyle.Bold);
             Spacer(col, 1f);
-            var row = NewRect(col, "WindowType");
-            var h = row.gameObject.AddComponent<HorizontalLayoutGroup>();
-            h.spacing = 16f;
-            h.childControlWidth = true;
-            h.childControlHeight = true;
-            h.childForceExpandWidth = true;
-            h.childForceExpandHeight = true;
-            row.gameObject.AddComponent<LayoutElement>().preferredHeight = 140f;
-            Button(row, corridorText, corridorSelected ? new Color(0.85f, 0.5f, 0.08f, 1f) : Grey, 140f, pickCorridor);
-            Button(row, outsideText, corridorSelected ? Grey : Blue, 140f, pickOutside);
-            Button(col, doneText, onDone != null ? Green : Grey, 130f, onDone);
-            Button(col, undoText, Grey, 120f, onUndo);
-            if (onQuit != null) Button(col, VN.QuitButton, Grey, 110f, onQuit);
+            var row = ButtonRow(col, 104f);
+            Button(row, corridorText, corridorSelected ? new Color(0.85f, 0.5f, 0.08f, 1f) : Grey, 104f, pickCorridor);
+            Button(row, outsideText, corridorSelected ? Grey : Blue, 104f, pickOutside);
+            Button(col, doneText, onDone != null ? Green : Grey, 104f, onDone);
+            var bottom = ButtonRow(col, 92f);
+            Button(bottom, undoText, Grey, 92f, onUndo);
+            if (onQuit != null) Button(bottom, VN.QuitButton, Grey, 92f, onQuit);
         }
 
         public void ShowInstructionWithButtons(string title, string body, string note, Action onQuit, params (string text, Action action)[] extra)
         {
-            var col = NewScreen(new Color(0f, 0f, 0f, 0f), 40f, 16f);
-            var card = NewCard(col, 520f);
-            Label(card, title, 48, Color.white, 80f, FontStyle.Bold);
-            instructionBody = Label(card, body, 34, new Color(0.9f, 0.92f, 0.95f), 200f, FontStyle.Normal);
-            Label(card, note ?? string.Empty, 32, new Color(0.6f, 0.9f, 1f), 80f, FontStyle.Normal);
-            instructionError = Label(card, string.Empty, 32, Amber, 100f, FontStyle.Bold);
+            var col = NewScreen(new Color(0f, 0f, 0f, 0f), 32f, 14f);
+            var card = NewCard(col, 440f);
+            Label(card, title, 42, Color.white, 66f, FontStyle.Bold);
+            instructionBody = Label(card, body, 31, new Color(0.9f, 0.92f, 0.95f), 190f, FontStyle.Normal);
+            Label(card, note ?? string.Empty, 28, new Color(0.6f, 0.9f, 1f), 70f, FontStyle.Normal);
+            instructionError = Label(card, string.Empty, 30, Amber, 70f, FontStyle.Bold);
             Spacer(col, 1f);
-            for (int i = 0; i < extra.Length; i++)
-            {
-                Color c = i == 0 ? (extra[i].action != null ? Green : Grey) : Grey;
-                Button(col, extra[i].text, c, 130f, extra[i].action);
-            }
-            if (onQuit != null) Button(col, VN.QuitButton, Grey, 110f, onQuit);
+            // First extra button (the main one) full width; the rest share one row with Quit.
+            // A lone extra button (Undo) is a minor action: it goes in the bottom row too.
+            int first = extra.Length > 1 ? 1 : 0;
+            if (first == 1) Button(col, extra[0].text, extra[0].action != null ? Green : Grey, 104f, extra[0].action);
+            var bottom = ButtonRow(col, 92f);
+            for (int i = first; i < extra.Length; i++) Button(bottom, extra[i].text, Grey, 92f, extra[i].action);
+            if (onQuit != null) Button(bottom, VN.QuitButton, Grey, 92f, onQuit);
         }
 
         public void ShowResult(DrillResult r, Action onQuiz, Action onRetry, Action onHome)
@@ -738,6 +745,24 @@ namespace FireSafety
             return t;
         }
 
+        /// <summary>A horizontal row of equal buttons that never grows taller than <paramref name="height"/>.</summary>
+        RectTransform ButtonRow(RectTransform parent, float height)
+        {
+            var row = NewRect(parent, "ButtonRow");
+            var h = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+            h.spacing = 14f;
+            h.childControlWidth = true;
+            h.childControlHeight = true;
+            h.childForceExpandWidth = true;
+            h.childForceExpandHeight = true;
+            var le = row.gameObject.AddComponent<LayoutElement>();
+            le.preferredHeight = height;
+            le.minHeight = height;
+            // Without this the row takes a share of the free space (force-expand reports it as flexible) and the buttons balloon.
+            le.flexibleHeight = 0f;
+            return row;
+        }
+
         void Spacer(RectTransform parent, float flexible)
         {
             var rt = NewRect(parent, "Spacer");
@@ -750,8 +775,10 @@ namespace FireSafety
             var img = rt.gameObject.AddComponent<Image>();
             img.color = color;
             if (onClick == null) img.color = color * new Color(0.8f, 0.8f, 0.8f, 1f);
-            rt.gameObject.AddComponent<LayoutElement>().preferredHeight = Mathf.Max(130f, height);
-            var label = AbsoluteText(rt, text, 44, Color.white, Vector2.zero, Vector2.one, TextAnchor.MiddleCenter, FontStyle.Bold);
+            var le = rt.gameObject.AddComponent<LayoutElement>();
+            le.preferredHeight = Mathf.Max(88f, height);
+            le.flexibleHeight = 0f;
+            var label = AbsoluteText(rt, text, height < 110f ? 36 : 42, Color.white, Vector2.zero, Vector2.one, TextAnchor.MiddleCenter, FontStyle.Bold);
             label.rectTransform.offsetMin = new Vector2(20f, 6f);
             label.rectTransform.offsetMax = new Vector2(-20f, -6f);
             buttons.Add(new TapButton { Rect = rt, Action = onClick });

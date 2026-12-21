@@ -1,0 +1,376 @@
+using System;
+using NUnit.Framework;
+
+namespace FireSafety.Tests
+{
+    public class ExtinguisherTests
+    {
+        const float Dt = 0.1f;
+        const float H = 1.4f;
+
+        // Door at the origin, fire 4 m in front of it, extinguisher 0.5 m to the right of the door.
+        static readonly FloorPoint Door = new FloorPoint(0f, 0f);
+        static readonly FloorPoint Fire = new FloorPoint(0f, 4f);
+        static readonly FloorPoint Ext = new FloorPoint(0.5f, 0.3f);
+        // 2 m from the fire with the door behind.
+        static readonly FloorPoint SprayPos = new FloorPoint(0f, 2f);
+
+        static ExtinguisherDrill Make(ExtinguisherTuning t = null)
+        {
+            var layout = new ExtinguisherLayout { Door = Door, Fire = Fire, Extinguisher = Ext };
+            return new ExtinguisherDrill(new DrillTuning(), t ?? new ExtinguisherTuning(), layout, Door, H);
+        }
+
+        static AimDirection AtBase(FloorPoint from, float side = 0f)
+        {
+            return AimDirection.Towards(from, H, new FloorPoint(Fire.X + side, Fire.Z), 0.15f);
+        }
+
+        static AimDirection AtFlames(FloorPoint from)
+        {
+            return AimDirection.Towards(from, H, Fire, 0.8f);
+        }
+
+        static void Run(ExtinguisherDrill d, float seconds, FloorPoint at, AimDirection aim)
+        {
+            int n = (int)Math.Round(seconds / Dt);
+            for (int i = 0; i < n && !d.Finished; i++) d.Tick(Dt, at, H, aim);
+        }
+
+        /// <summary>Spray while sweeping left-right across the base, one full sweep per second.</summary>
+        static float SweepUntilOut(ExtinguisherDrill d, float maxSeconds)
+        {
+            float t = 0f;
+            d.SetTrigger(true);
+            while (t < maxSeconds && !d.FireOut && !d.Finished && d.PowderLeft > 0f)
+            {
+                float side = 0.25f * (float)Math.Sin(2.0 * Math.PI * t);
+                d.Tick(Dt, SprayPos, H, AtBase(SprayPos, side));
+                t += Dt;
+            }
+            d.SetTrigger(false);
+            return t;
+        }
+
+        /// <summary>Alarm, pick up, gauge, pin; ends standing at the spray position.</summary>
+        static void Prepare(ExtinguisherDrill d, bool alarm = true)
+        {
+            Run(d, 1f, Door, AtFlames(Door));
+            if (alarm) d.RaiseAlarm();
+            Assert.IsTrue(d.StartHold(ExtinguisherAction.PickUp), "can pick up at the door");
+            Run(d, 1.1f, Ext, AtFlames(Ext));
+            Assert.IsTrue(d.PickedUp, "picked up");
+            Assert.IsTrue(d.CheckGauge(true), "gauge");
+            Assert.IsTrue(d.PullPin(), "pin");
+            // Walk to 2 m from the fire and wait for the flames (they show at 5 s).
+            Run(d, 3.5f, SprayPos, AtBase(SprayPos));
+            Assert.IsTrue(d.FlamesShown, "flames by now");
+        }
+
+        [Test]
+        public void FlamesShowAfterSmokeOnlyPhase()
+        {
+            var d = Make();
+            Run(d, 4.9f, Door, AtFlames(Door));
+            Assert.IsFalse(d.FlamesShown);
+            Run(d, 0.2f, Door, AtFlames(Door));
+            Assert.IsTrue(d.FlamesShown);
+            Assert.AreEqual(ExtinguisherPhase.Burning, d.Phase);
+        }
+
+        [Test]
+        public void AimClassification()
+        {
+            var t = new ExtinguisherTuning();
+            Assert.AreEqual(AimZone.Base, ExtinguisherDrill.ClassifyAim(SprayPos, H, AtBase(SprayPos), Fire, t));
+            Assert.AreEqual(AimZone.Flames, ExtinguisherDrill.ClassifyAim(SprayPos, H, AtFlames(SprayPos), Fire, t));
+            Assert.AreEqual(AimZone.High, ExtinguisherDrill.ClassifyAim(SprayPos, H, AimDirection.Towards(SprayPos, H, Fire, 1.6f), Fire, t));
+            Assert.AreEqual(AimZone.Low, ExtinguisherDrill.ClassifyAim(SprayPos, H, AimDirection.Towards(SprayPos, H, new FloorPoint(0f, 2.8f), 0f), Fire, t));
+            Assert.AreEqual(AimZone.Off, ExtinguisherDrill.ClassifyAim(SprayPos, H, new AimDirection(0f, 0f, -1f), Fire, t), "facing away");
+            Assert.AreEqual(AimZone.Off, ExtinguisherDrill.ClassifyAim(SprayPos, H, AimDirection.Towards(SprayPos, H, new FloorPoint(1.5f, 4f), 0.5f), Fire, t), "beside the fire");
+            // Aiming at the floor just in front of the bin counts as the base.
+            Assert.AreEqual(AimZone.Base, ExtinguisherDrill.ClassifyAim(SprayPos, H, AimDirection.Towards(SprayPos, H, new FloorPoint(0f, 3.6f), 0f), Fire, t));
+        }
+
+        [Test]
+        public void SweepingTheBasePutsFireOutInAboutFiveSeconds()
+        {
+            var d = Make();
+            Prepare(d);
+            float t = SweepUntilOut(d, 9f);
+            Assert.IsTrue(d.FireOut, "fire out");
+            Assert.AreEqual(ExtinguisherPhase.Out, d.Phase);
+            Assert.AreEqual(5f, t, 0.6f, "seconds of spray");
+            Assert.Greater(d.PowderLeft, 3f, "powder left");
+        }
+
+        [Test]
+        public void HoldingStillAtTheBaseRunsOutOfPowder()
+        {
+            var d = Make();
+            Prepare(d);
+            float healthAtEmpty = -1f;
+            d.Changed += e => { if (e == ExtinguisherEvent.OutOfPowder) healthAtEmpty = d.FireHealth; };
+            d.SetTrigger(true);
+            Run(d, 10f, SprayPos, AtBase(SprayPos));
+            Assert.IsFalse(d.FireOut);
+            Assert.AreEqual(0f, d.PowderLeft, 0.001f);
+            Assert.AreEqual(ExtinguisherPhase.MustLeave, d.Phase);
+            Assert.AreEqual(100f - 8f * 9f, healthAtEmpty, 1f, "8 per second for 9 s");
+            Assert.Greater(d.FireHealth, healthAtEmpty, "grows back once empty");
+            Assert.AreEqual(ExtinguisherStep.GoToDoor, d.NextStep);
+        }
+
+        [Test]
+        public void SprayingTheFlamesDoesNothingAndCountsAsWaste()
+        {
+            var d = Make();
+            Prepare(d);
+            d.SetTrigger(true);
+            Run(d, 3f, SprayPos, AtFlames(SprayPos));
+            d.SetTrigger(false);
+            Assert.AreEqual(100f, d.FireHealth, 0.01f);
+            Assert.AreEqual(AimFeedback.AimLower, d.Feedback);
+
+            SweepUntilOut(d, 6f);
+            Assert.IsTrue(d.FireOut, "out with the powder left");
+            Run(d, 5.1f, SprayPos, AtBase(SprayPos));
+            Assert.IsTrue(d.Report());
+            CollectionAssert.Contains(d.Mistakes, ExtinguisherMistake.WastedPowder);
+        }
+
+        [Test]
+        public void FireGrowsBackWhenSprayingStops()
+        {
+            var d = Make();
+            Prepare(d);
+            d.SetTrigger(true);
+            Run(d, 2f, SprayPos, AtBase(SprayPos));
+            d.SetTrigger(false);
+            float h = d.FireHealth;
+            Run(d, 2f, SprayPos, AtBase(SprayPos));
+            Assert.AreEqual(h + 10f, d.FireHealth, 0.6f, "+5 per second");
+        }
+
+        [Test]
+        public void TriggerWithPinInIsOneMistakeAndNoPowder()
+        {
+            var d = Make();
+            Run(d, 1f, Door, AtFlames(Door));
+            d.RaiseAlarm();
+            d.StartHold(ExtinguisherAction.PickUp);
+            Run(d, 1.1f, Ext, AtFlames(Ext));
+            int locked = 0;
+            d.Changed += e => { if (e == ExtinguisherEvent.TriggerLocked) locked++; };
+            for (int i = 0; i < 2; i++)
+            {
+                d.SetTrigger(true);
+                Run(d, 1f, SprayPos, AtBase(SprayPos));
+                d.SetTrigger(false);
+            }
+            Assert.AreEqual(2, locked);
+            Assert.AreEqual(9f, d.PowderLeft, 0.001f);
+            Assert.AreEqual(1, d.Mistakes.Count);
+            CollectionAssert.Contains(d.Mistakes, ExtinguisherMistake.TriggerWithPin);
+        }
+
+        [Test]
+        public void PinNeedsGaugeCheckAndWrongGaugeAnswerIsNotAMistake()
+        {
+            var d = Make();
+            Run(d, 1f, Door, AtFlames(Door));
+            d.RaiseAlarm();
+            d.StartHold(ExtinguisherAction.PickUp);
+            Run(d, 1.1f, Ext, AtFlames(Ext));
+            Assert.IsFalse(d.PullPin(), "gauge first");
+            Assert.IsFalse(d.CheckGauge(false));
+            Assert.IsFalse(d.GaugeChecked);
+            Assert.AreEqual(0, d.Mistakes.Count);
+            Assert.IsTrue(d.CheckGauge(true));
+            Assert.IsTrue(d.PullPin());
+        }
+
+        [Test]
+        public void PickingUpWithoutAlarmIsAMistake()
+        {
+            var d = Make();
+            Prepare(d, alarm: false);
+            CollectionAssert.Contains(d.Mistakes, ExtinguisherMistake.NoAlarm);
+            Assert.IsTrue(d.RaiseAlarm(), "still allowed later");
+            Assert.IsFalse(Contains(d.Done, ExtinguisherGood.RaisedAlarm), "late alarm earns nothing");
+        }
+
+        [Test]
+        public void FullRunWithGoodTechniquePassesWithFullScore()
+        {
+            var d = Make();
+            Prepare(d);
+            SweepUntilOut(d, 9f);
+            Assert.IsFalse(d.CanReport && d.WatchSeconds >= 5f);
+            Run(d, 5.1f, SprayPos, AtBase(SprayPos));
+            Assert.AreEqual(ExtinguisherStep.Report, d.NextStep);
+            Assert.IsTrue(d.Report());
+            Assert.IsTrue(d.Passed);
+            Assert.AreEqual(0, d.Mistakes.Count);
+            Assert.AreEqual(100f, d.Score, 0.01f);
+            Assert.AreEqual(3, d.Stars);
+            CollectionAssert.Contains(d.Done, ExtinguisherGood.Swept);
+            CollectionAssert.Contains(d.Done, ExtinguisherGood.AimedAtBase);
+            CollectionAssert.Contains(d.Done, ExtinguisherGood.Watched);
+        }
+
+        [Test]
+        public void ReportingBeforeWatchingIsAMistake()
+        {
+            var d = Make();
+            Prepare(d);
+            SweepUntilOut(d, 9f);
+            Run(d, 2f, SprayPos, AtBase(SprayPos));
+            Assert.IsTrue(d.Report());
+            CollectionAssert.Contains(d.Mistakes, ExtinguisherMistake.NotWatched);
+            Assert.AreEqual(90f, d.Score, 0.01f);
+        }
+
+        [Test]
+        public void LookingAwayDoesNotCountAsWatching()
+        {
+            var d = Make();
+            Prepare(d);
+            SweepUntilOut(d, 9f);
+            float before = d.WatchSeconds;
+            Run(d, 6f, SprayPos, new AimDirection(0f, 0f, -1f));
+            Assert.AreEqual(before, d.WatchSeconds, 0.001f);
+        }
+
+        [Test]
+        public void FireSpreadsAt40SecondsAndStayingFails()
+        {
+            var d = Make();
+            Run(d, 40.1f, Door, AtFlames(Door));
+            Assert.IsTrue(d.Spread);
+            Assert.AreEqual(ExtinguisherPhase.MustLeave, d.Phase);
+            Assert.AreEqual(Door.X, d.GuideTarget.X, 0.001f);
+            Run(d, 21f, SprayPos, AtFlames(SprayPos));
+            Assert.IsTrue(d.Finished);
+            Assert.AreEqual(ExtinguisherFail.StayedAfterSpread, d.Fail);
+        }
+
+        [Test]
+        public void ShortBurstThenWaitingStillSpreads()
+        {
+            var d = Make();
+            float spreadAt = -1f;
+            d.Changed += e => { if (e == ExtinguisherEvent.FireSpread) spreadAt = d.Elapsed; };
+            Prepare(d);
+            // One short burst at the base: the fire stays strong (above 70 %), then the learner just waits.
+            d.SetTrigger(true);
+            Run(d, 1f, SprayPos, AtBase(SprayPos));
+            d.SetTrigger(false);
+            Assert.Greater(d.FireStrength01, 0.7f);
+            Run(d, 40f, SprayPos, AtBase(SprayPos));
+            Assert.IsTrue(d.Spread, "spreads although the learner sprayed once");
+            Assert.AreEqual(ExtinguisherPhase.MustLeave, d.Phase);
+            Assert.AreEqual(40f, spreadAt, 1.5f, "40 s of strong fire in total (the burst did not drop it below 70 %)");
+        }
+
+        [Test]
+        public void GoodTechniqueNeverSpreads()
+        {
+            var t = new ExtinguisherTuning { spreadSeconds = 12f };
+            var d = Make(t);
+            Prepare(d);
+            SweepUntilOut(d, 9f);
+            Assert.IsTrue(d.FireOut);
+            Run(d, 30f, SprayPos, AtBase(SprayPos));
+            Assert.IsFalse(d.Spread);
+        }
+
+        [Test]
+        public void LeavingAndCallingAfterSpreadPassesCappedAt80()
+        {
+            var d = Make();
+            Run(d, 1f, Door, AtFlames(Door));
+            d.RaiseAlarm();
+            Run(d, 39.5f, Door, AtFlames(Door));
+            Assert.IsTrue(d.Spread);
+            Assert.IsTrue(d.StartHold(ExtinguisherAction.LeaveRoom));
+            Run(d, 2.1f, Door, AtFlames(Door));
+            Assert.IsTrue(d.LeftRoom);
+            Run(d, 30f, Door, AtFlames(Door));
+            Assert.IsFalse(d.Finished, "outside the room the 20 s rule no longer applies");
+            Assert.IsFalse(d.Dial("113"));
+            Assert.IsTrue(d.Dial("114"));
+            Assert.IsTrue(d.Finished);
+            Assert.IsTrue(d.Escaped);
+            Assert.IsTrue(d.Passed);
+            Assert.AreEqual(80f, d.Score, 0.01f, "one wrong number is -10 from 100, then capped at 80");
+            Assert.AreEqual(2, d.Stars);
+            CollectionAssert.Contains(d.Mistakes, ExtinguisherMistake.WrongNumber);
+        }
+
+        [Test]
+        public void StartingToSprayWithTheDoorInFrontIsAMistake()
+        {
+            var d = Make();
+            Prepare(d);
+            // Stand beyond the fire so the door is on the same side as the fire.
+            var wrong = new FloorPoint(0f, 6f);
+            d.SetTrigger(true);
+            Run(d, 0.5f, wrong, AimDirection.Towards(wrong, H, Fire, 0.15f));
+            d.SetTrigger(false);
+            CollectionAssert.Contains(d.Mistakes, ExtinguisherMistake.WrongSide);
+        }
+
+        [Test]
+        public void StandingTooCloseForMoreThanTwoSecondsIsOneMistake()
+        {
+            var d = Make();
+            Prepare(d);
+            var close = new FloorPoint(0f, 3.3f);
+            Run(d, 1.5f, close, AtFlames(close));
+            Assert.AreEqual(0, d.Mistakes.Count);
+            Run(d, 5f, close, AtFlames(close));
+            Assert.AreEqual(1, d.Mistakes.Count);
+            CollectionAssert.Contains(d.Mistakes, ExtinguisherMistake.TooClose);
+            Assert.AreEqual(AimFeedback.StepBack, d.Feedback);
+        }
+
+        [Test]
+        public void TooFarDoesNoDamage()
+        {
+            var d = Make();
+            Prepare(d);
+            var far = new FloorPoint(0f, 0.6f);
+            d.SetTrigger(true);
+            Run(d, 2f, far, AtBase(far));
+            Assert.AreEqual(100f, d.FireHealth, 0.01f);
+            Assert.AreEqual(AimFeedback.MoveCloser, d.Feedback);
+        }
+
+        [Test]
+        public void TimesOutAt120Seconds()
+        {
+            var t = new ExtinguisherTuning { spreadSeconds = 1000f };
+            var d = Make(t);
+            Run(d, 121f, Door, AtFlames(Door));
+            Assert.IsTrue(d.Finished);
+            Assert.AreEqual(ExtinguisherFail.TimeUp, d.Fail);
+            Assert.AreEqual(0, d.Stars);
+        }
+
+        [Test]
+        public void TrackingLossPausesTheClock()
+        {
+            var d = Make();
+            for (int i = 0; i < 100; i++) d.Tick(Dt, Door, H, AtFlames(Door), tracking: false);
+            Assert.AreEqual(0f, d.Elapsed, 0.001f);
+            Assert.IsFalse(d.FlamesShown);
+        }
+
+        static bool Contains(System.Collections.Generic.IReadOnlyList<ExtinguisherGood> list, ExtinguisherGood g)
+        {
+            foreach (var x in list) if (x == g) return true;
+            return false;
+        }
+    }
+}

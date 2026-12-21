@@ -27,6 +27,9 @@ namespace FireSafety
         public const string Crouch = "CÚI XUỐNG! Khói độc ở trên cao";
 
         // Action buttons.
+        public const string TouchHandle = "Chạm và giữ vào tay nắm cửa để áp mu bàn tay thử độ nóng";
+        public const string HandleTooFar = "Lại gần cửa hơn để chạm vào tay nắm";
+        public const string HandleStillHot = "Tay nắm vẫn rất nóng!";
         public const string ActTest = "Thử cửa bằng mu bàn tay (giữ 2 giây)";
         public const string ActOpen = "Mở cửa chính";
         public const string ActSeal = "Chèn khe cửa (giữ 3 giây)";
@@ -35,6 +38,15 @@ namespace FireSafety
         public const string ActClimb = "Trèo ra ngoài cửa sổ";
         public const string ActCall = "Gọi điện";
         public const string DialHint = "Gõ số rồi Enter để gọi, Esc để đóng";
+
+        // New HUD (DrillHudKit): labels of the round main button, the meter and the result card.
+        public const string HudTest = "Thử cửa\n(giữ 2 giây)";
+        public const string HudSeal = "Chèn khe\n(giữ 3 giây)";
+        public const string HudCloseWindow = "Đóng cửa sổ\n(giữ 1,5 giây)";
+        public const string HudSignal = "Ra hiệu\n(giữ 3 giây)";
+        public const string AirMeter = "KHÍ THỞ";
+        public const string HudTitle = "Lối thoát duy nhất bị chặn";
+        public const string MinAirFormat = "Khí thở thấp nhất: {0}%";
 
         // Result.
         public const string Pass = "ĐẠT";
@@ -131,6 +143,7 @@ namespace FireSafety
                 int left = (int)System.Math.Ceiling(System.Math.Max(0f, rules.rescueWaitSeconds - d.RescueSeconds));
                 return string.Format(WaitFormat, left);
             }
+            if (d.NearDoor && !d.DoorTested) return TouchHandle;
             if (!d.Revealed) return GoToDoor;
             if (!d.DoorSealed) return d.NearDoor ? SealNow : BackToDoor;
             if (d.OpenCorridorWindows > 0) return string.Format(CloseWindowsFormat, d.OpenCorridorWindows);

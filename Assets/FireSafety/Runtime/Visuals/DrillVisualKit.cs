@@ -15,6 +15,10 @@ namespace FireSafety
         public GameObject extinguisherPrefab;
         [Tooltip("Realistic flames for the corridor fire (Particle Pack LargeFlames).")]
         public GameObject largeFlamesPrefab;
+        [Tooltip("VirtualHand.glb: HandFlat (back of the hand) and HandGrip (fist on a lever).")]
+        public GameObject handPrefab;
+        [Tooltip("FireExtinguisher_ABC4.glb: 4 kg ABC powder extinguisher with separate SafetyPin and Lever (Kịch bản 4).")]
+        public GameObject extinguisherModelPrefab;
 
         [Header("Transparent materials (URP Unlit / Particles)")]
         public Material zoneMaterial;
