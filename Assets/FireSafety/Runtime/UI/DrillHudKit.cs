@@ -287,15 +287,18 @@ namespace FireSafety
             title = NewText(bar, scenarioTitle ?? string.Empty, 30, HudPalette.TextDim, TextAnchor.MiddleCenter, FontStyle.Bold);
             Place(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -14f), new Vector2(560f, 50f), new Vector2(0.5f, 1f));
             FitText(title, 24, 30);
+            AddShadow(title);
 
             dotRow = NewRect(bar, "Dots");
             Place(dotRow, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -78f), new Vector2(580f, 30f), new Vector2(0.5f, 1f));
 
             stepLabel = NewText(bar, string.Empty, MinFont, HudPalette.Text, TextAnchor.MiddleCenter, FontStyle.Bold);
             Place(stepLabel.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -118f), new Vector2(580f, 56f), new Vector2(0.5f, 1f));
+            AddShadow(stepLabel);
 
             timer = NewText(bar, "00:00", 60, HudPalette.Text, TextAnchor.MiddleRight, FontStyle.Bold);
             Place(timer.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-Margin, 0f), new Vector2(200f, 90f), new Vector2(1f, 0.5f));
+            AddShadow(timer);
         }
 
         /// <summary>Shows the time left (or elapsed). Amber when <paramref name="warn"/>.</summary>
@@ -711,7 +714,7 @@ namespace FireSafety
 
             var track = NewRect(rt, "Track");
             Stretch(track);
-            AddImage(track, HudPalette.WithAlpha(Color.black, 0.35f), HudSprites.Ring);
+            AddImage(track, b.Hold ? HudPalette.WithAlpha(Color.white, 0.28f) : HudPalette.WithAlpha(Color.black, 0.35f), HudSprites.Ring);
 
             var ringRt = NewRect(rt, "Ring");
             Stretch(ringRt);
@@ -740,6 +743,7 @@ namespace FireSafety
             text.rectTransform.offsetMin = new Vector2(16f, 16f);
             text.rectTransform.offsetMax = new Vector2(-16f, -(16f + textTop));
             FitText(text, 24, 34);
+            if (b.Tone != HudTone.Warn) AddShadow(text);
 
             if (b.Hold) holds.Add(new HoldTarget { Id = b.Id, Rect = rt, Ring = ring });
             else AddTap(rt, b.OnTap);
@@ -773,6 +777,7 @@ namespace FireSafety
             text.rectTransform.offsetMin = new Vector2(left, 6f);
             text.rectTransform.offsetMax = new Vector2(-24f, -6f);
             FitText(text, 28, 34);
+            if (b.Tone != HudTone.Warn) AddShadow(text);
             // As wide as its text (one line at 34 px), between the min and max width: short labels make short buttons.
             float textWidth = TextWidth(text, b.Text, 34);
             rt.sizeDelta = new Vector2(Mathf.Clamp(left + textWidth + 30f, SecondaryMinWidth, maxWidth), SecondaryHeight);
@@ -854,12 +859,15 @@ namespace FireSafety
             keypad = root.gameObject;
             // The drill HUD would show through the dim background (hint and meters overlap the number): hide it meanwhile.
             if (hud != null) hud.gameObject.SetActive(false);
-            AddImage(root, new Color(0f, 0f, 0f, 0.82f), null);
+            AddImage(root, new Color(0f, 0f, 0f, 0.86f), null);
 
-            keypadDisplay = NewText(root, string.Empty, 96, HudPalette.Text, TextAnchor.MiddleCenter, FontStyle.Bold);
-            Place(keypadDisplay.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -200f), new Vector2(900f, 140f), new Vector2(0.5f, 1f));
-            var hint = NewText(root, "Gọi Cảnh sát PCCC và CNCH", MinFont, HudPalette.TextDim, TextAnchor.MiddleCenter, FontStyle.Normal);
-            Place(hint.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -340f), new Vector2(900f, 60f), new Vector2(0.5f, 1f));
+            var displayBox = NewRect(root, "DisplayBox");
+            Place(displayBox, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -180f), new Vector2(840f, 148f), new Vector2(0.5f, 1f));
+            var dispBg = AddImage(displayBox, HudPalette.WithAlpha(HudPalette.PanelStrong, 0.9f), HudSprites.Rounded);
+            dispBg.type = Image.Type.Sliced;
+            keypadDisplay = NewText(displayBox, VNBlockedExit.KeypadEmpty, 68, HudPalette.TextDim, TextAnchor.MiddleCenter, FontStyle.Bold);
+            var hint = NewText(root, "Gọi Cảnh sát PCCC và CNCH (114)", MinFont, HudPalette.Warn, TextAnchor.MiddleCenter, FontStyle.Bold);
+            Place(hint.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -346f), new Vector2(900f, 60f), new Vector2(0.5f, 1f));
 
             string[] keys = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#" };
             const float size = 190f, gapX = 60f, gapY = 34f;
@@ -870,8 +878,9 @@ namespace FireSafety
                 string k = keys[i];
                 var key = NewRect(root, "Key" + k);
                 Place(key, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2((col - 1) * (size + gapX), gridTop - row * (size + gapY)), new Vector2(size, size), new Vector2(0.5f, 1f));
-                AddImage(key, new Color(1f, 1f, 1f, 0.16f), HudSprites.Circle);
-                NewText(key, k, 76, HudPalette.Text, TextAnchor.MiddleCenter, FontStyle.Normal);
+                AddImage(key, new Color(1f, 1f, 1f, 0.18f), HudSprites.Circle);
+                var kt = NewText(key, k, 76, HudPalette.Text, TextAnchor.MiddleCenter, FontStyle.Bold);
+                AddShadow(kt);
                 AddTap(key, () => TypeKey(k), Layer.Keypad);
             }
 
@@ -879,7 +888,8 @@ namespace FireSafety
             var call = NewRect(root, "Call");
             Place(call, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, bottomRowY), new Vector2(size, size), new Vector2(0.5f, 1f));
             AddImage(call, HudPalette.Safe, HudSprites.Circle);
-            NewText(call, "Gọi", 44, HudPalette.Text, TextAnchor.MiddleCenter, FontStyle.Bold);
+            var callTxt = NewText(call, "Gọi", 46, HudPalette.Text, TextAnchor.MiddleCenter, FontStyle.Bold);
+            AddShadow(callTxt);
             AddTap(call, () =>
             {
                 string n = keypadBuffer;
@@ -890,15 +900,17 @@ namespace FireSafety
 
             var del = NewRect(root, "Delete");
             Place(del, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(size + gapX, bottomRowY), new Vector2(size, size), new Vector2(0.5f, 1f));
+            AddImage(del, HudPalette.WithAlpha(HudPalette.Neutral, 0.55f), HudSprites.Circle);
             NewText(del, "Xóa", 40, HudPalette.Text, TextAnchor.MiddleCenter, FontStyle.Bold);
             AddTap(del, () =>
             {
                 if (keypadBuffer.Length > 0) keypadBuffer = keypadBuffer.Substring(0, keypadBuffer.Length - 1);
-                keypadDisplay.text = keypadBuffer;
+                RefreshKeypadText();
             }, Layer.Keypad);
 
             var close = NewRect(root, "Close");
             Place(close, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-(size + gapX), bottomRowY), new Vector2(size, size), new Vector2(0.5f, 1f));
+            AddImage(close, HudPalette.WithAlpha(HudPalette.Neutral, 0.45f), HudSprites.Circle);
             NewText(close, "Đóng", 40, HudPalette.TextDim, TextAnchor.MiddleCenter, FontStyle.Bold);
             AddTap(close, () =>
             {
@@ -911,7 +923,16 @@ namespace FireSafety
         {
             if (keypadBuffer.Length >= 12) return;
             keypadBuffer += k;
-            keypadDisplay.text = keypadBuffer;
+            RefreshKeypadText();
+        }
+
+        void RefreshKeypadText()
+        {
+            if (keypadDisplay == null) return;
+            bool empty = keypadBuffer.Length == 0;
+            keypadDisplay.text = empty ? VNBlockedExit.KeypadEmpty : keypadBuffer;
+            keypadDisplay.fontSize = empty ? 68 : 96;
+            keypadDisplay.color = empty ? HudPalette.TextDim : HudPalette.Text;
         }
 
         public void HideKeypad()
@@ -968,24 +989,28 @@ namespace FireSafety
                 y -= 100f;
             }
 
-            // Lines: ticks first, then crosses; each up to two lines of text.
+            // Lines: ticks first, then crosses; each up to two lines of text in a subtle rounded row.
             var ordered = new List<ActionLine>();
             foreach (var l in r.Lines) if (l.Good) ordered.Add(l);
             foreach (var l in r.Lines) if (!l.Good) ordered.Add(l);
-            const float lineH = 92f;
-            int maxLines = Mathf.Max(0, Mathf.FloorToInt((y + 1920f - 2f * Margin - 560f) / lineH));
+            const float lineH = 88f, lineGap = 10f;
+            int maxLines = Mathf.Max(0, Mathf.FloorToInt((y + 1920f - 2f * Margin - 620f) / (lineH + lineGap)));
             for (int i = 0; i < ordered.Count && i < maxLines; i++)
             {
                 var l = ordered[i];
                 var row = NewRect(card, "Line");
-                Place(row, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, y), new Vector2(-80f, lineH), new Vector2(0.5f, 1f));
+                Place(row, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, y), new Vector2(-64f, lineH), new Vector2(0.5f, 1f));
+                var rowBg = AddImage(row, HudPalette.WithAlpha(l.Good ? HudPalette.Safe : HudPalette.Danger, 0.14f), HudSprites.Rounded);
+                rowBg.type = Image.Type.Sliced;
+                rowBg.pixelsPerUnitMultiplier = 2f;
                 var icon = NewRect(row, "Icon");
-                Place(icon, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(10f, 0f), new Vector2(52f, 52f), new Vector2(0f, 0.5f));
+                Place(icon, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(16f, 0f), new Vector2(46f, 46f), new Vector2(0f, 0.5f));
                 AddImage(icon, l.Good ? HudPalette.Safe : HudPalette.Danger, l.Good ? HudSprites.Check : HudSprites.Cross);
                 var t = NewText(row, l.Text, MinFont, HudPalette.Text, TextAnchor.MiddleLeft, FontStyle.Normal);
-                t.rectTransform.offsetMin = new Vector2(80f, 0f);
-                FitText(t, 28, MinFont);
-                y -= lineH;
+                t.rectTransform.offsetMin = new Vector2(78f, 4f);
+                t.rectTransform.offsetMax = new Vector2(-18f, -4f);
+                FitText(t, 26, MinFont);
+                y -= (lineH + lineGap);
             }
 
             if (!string.IsNullOrEmpty(r.Extra))

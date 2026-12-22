@@ -210,50 +210,68 @@ namespace FireSafety
 
         public void ShowHome(Action onStart)
         {
-            var col = NewScreen(Dark, 60f, 28f);
+            var col = NewScreen(Dark, 56f, 24f);
             Spacer(col, 1f);
-            Label(col, VN.AppTitle, 74, Color.white, 220f, FontStyle.Bold);
-            Label(col, VN.AppSubtitle, 40, Amber, 60f, FontStyle.Normal);
-            Spacer(col, 0.6f);
-            Button(col, VN.StartButton, Red, 170f, onStart);
-            Label(col, VN.AreaNote, 34, new Color(0.85f, 0.88f, 0.92f), 110f, FontStyle.Normal);
-            Spacer(col, 1f);
-            Label(col, VN.SafetyNote, 28, new Color(0.7f, 0.72f, 0.76f), 150f, FontStyle.Italic);
+            var hero = NewCard(col, 420f);
+            hero.GetComponent<Image>().color = HudPalette.WithAlpha(HudPalette.PanelStrong, 0.96f);
+            Label(hero, VN.AppTitle, 70, HudPalette.Text, 210f, FontStyle.Bold);
+            Label(hero, VN.AppSubtitle, 38, Amber, 64f, FontStyle.Bold);
+            Label(hero, VN.AreaNote, 32, HudPalette.TextDim, 96f, FontStyle.Normal);
+            Spacer(col, 0.45f);
+            Button(col, VN.StartButton, HudPalette.Danger, 156f, onStart);
+            Spacer(col, 0.85f);
+            var noteCard = NewCard(col, 165f);
+            noteCard.GetComponent<Image>().color = HudPalette.WithAlpha(HudPalette.Panel, 0.78f);
+            Label(noteCard, VN.SafetyNote, 26, HudPalette.TextDim, 120f, FontStyle.Italic);
         }
 
         public void ShowScenarioMenu(ScenarioDefinition[] scenarios, Action<ScenarioDefinition> onPick, Action onBack)
         {
-            var col = NewScreen(Dark, 60f, 30f);
-            Label(col, VN.ScenarioMenuTitle, 60, Color.white, 120f, FontStyle.Bold);
+            var col = NewScreen(Dark, 44f, 18f);
+            Label(col, VN.ScenarioMenuTitle, 54, HudPalette.Text, 92f, FontStyle.Bold);
             foreach (var s in scenarios)
             {
                 if (s == null) continue;
                 var picked = s;
+                var card = NewCard(col, s.enabled ? 248f : 206f);
+                card.GetComponent<Image>().color = s.enabled
+                    ? HudPalette.WithAlpha(HudPalette.PanelStrong, 0.92f)
+                    : HudPalette.WithAlpha(HudPalette.Panel, 0.65f);
                 if (s.enabled)
                 {
-                    Button(col, s.title, Green, 160f, () => onPick(picked));
-                    Label(col, s.description, 32, new Color(0.85f, 0.88f, 0.92f), 150f, FontStyle.Normal);
+                    Button(card, s.title, HudPalette.Safe, 108f, () => onPick(picked));
+                    Label(card, s.description, 27, HudPalette.TextDim, 96f, FontStyle.Normal);
                 }
                 else
                 {
-                    Button(col, s.title + "\n" + VN.ComingSoon, Grey, 160f, null);
-                    Label(col, s.description, 30, new Color(0.6f, 0.62f, 0.66f), 80f, FontStyle.Italic);
+                    Button(card, s.title + " · " + VN.ComingSoon, HudPalette.Neutral, 92f, null);
+                    Label(card, s.description, 26, new Color(0.62f, 0.64f, 0.68f), 72f, FontStyle.Italic);
                 }
             }
             Spacer(col, 1f);
-            Button(col, VN.BackButton, Grey, 120f, onBack);
+            Button(col, VN.BackButton, HudPalette.Neutral, 104f, onBack);
         }
 
         /// <summary>Top card with a title, body and an error line, over the live camera.</summary>
         public void ShowInstruction(string title, string body, Action onQuit)
         {
             var col = NewScreen(new Color(0f, 0f, 0f, 0f), 32f, 14f);
-            var card = NewCard(col, 420f);
-            Label(card, title, 42, Color.white, 66f, FontStyle.Bold);
-            instructionBody = Label(card, body, 32, new Color(0.9f, 0.92f, 0.95f), 190f, FontStyle.Normal);
-            instructionError = Label(card, string.Empty, 30, Amber, 80f, FontStyle.Bold);
+            var card = NewCard(col, 400f);
+            card.GetComponent<Image>().color = HudPalette.WithAlpha(HudPalette.PanelStrong, 0.88f);
+            var head = Label(card, title, 42, Amber, 64f, FontStyle.Bold);
+            AddTextShadow(head);
+            instructionBody = Label(card, body, 32, HudPalette.Text, 184f, FontStyle.Normal);
+            FitText(instructionBody, 24, 32);
+            instructionError = Label(card, string.Empty, 30, new Color(1f, 0.55f, 0.35f), 76f, FontStyle.Bold);
+            FitText(instructionError, 22, 30);
             Spacer(col, 1f);
-            if (onQuit != null) Button(col, VN.QuitButton, Grey, 92f, onQuit);
+            if (onQuit != null)
+            {
+                var bottom = ButtonRow(col, 96f);
+                Spacer(bottom, 1.4f);
+                var q = Button(bottom, VN.QuitButton, HudPalette.WithAlpha(HudPalette.Neutral, 0.92f), 96f, onQuit);
+                q.GetComponent<LayoutElement>().flexibleWidth = 1f;
+            }
         }
 
         public void SetInstruction(string body, string error)
@@ -264,9 +282,12 @@ namespace FireSafety
 
         public void ShowBigMessage(string text)
         {
-            var col = NewScreen(new Color(0f, 0f, 0f, 0.35f), 40f, 0f);
+            var col = NewScreen(new Color(0f, 0f, 0f, 0.42f), 56f, 0f);
             Spacer(col, 1f);
-            bigLabel = Label(col, text, 120, Color.white, 420f, FontStyle.Bold);
+            var badge = NewCard(col, 440f);
+            badge.GetComponent<Image>().color = HudPalette.WithAlpha(HudPalette.PanelStrong, 0.85f);
+            bigLabel = Label(badge, text, 116, HudPalette.Text, 380f, FontStyle.Bold);
+            AddTextShadow(bigLabel);
             Spacer(col, 1f);
         }
 
@@ -290,26 +311,40 @@ namespace FireSafety
         {
             var col = NewScreen(new Color(0f, 0f, 0f, 0f), 30f, 12f);
 
-            var top = NewCard(col, 250f);
+            var top = NewCard(col, 246f);
+            top.GetComponent<Image>().color = HudPalette.WithAlpha(HudPalette.PanelStrong, 0.86f);
             var row = NewRect(top, "TopRow");
             var rowLayout = row.gameObject.AddComponent<LayoutElement>();
-            rowLayout.preferredHeight = 110f;
-            hudTimer = AbsoluteText(row, "00:00", 64, Color.white, new Vector2(0f, 0f), new Vector2(0.6f, 1f), TextAnchor.MiddleLeft, FontStyle.Bold);
-            AbsoluteButton(row, VN.QuitButton, Red, new Vector2(0.62f, 0.05f), new Vector2(1f, 0.95f), onQuit);
-            hudHint = Label(top, VN.HintStart, 38, Amber, 110f, FontStyle.Bold);
+            rowLayout.preferredHeight = 104f;
+            hudTimer = AbsoluteText(row, "00:00", 62, HudPalette.Text, new Vector2(0f, 0f), new Vector2(0.62f, 1f), TextAnchor.MiddleLeft, FontStyle.Bold);
+            AddTextShadow(hudTimer);
+            AbsoluteButton(row, VN.QuitButton, HudPalette.Neutral, new Vector2(0.66f, 0.06f), new Vector2(1f, 0.94f), onQuit);
+            hudHint = Label(top, VN.HintStart, 36, Amber, 104f, FontStyle.Bold);
+            FitText(hudHint, 26, 36);
+            AddTextShadow(hudHint);
 
-            // Air bar.
+            // Air bar (rounded + clipped like DrillHudKit meters).
             var airRow = NewRect(col, "AirBar");
             airRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 64f;
-            var bg = NewImage(airRow, "Bg", new Color(0.1f, 0.1f, 0.12f, 0.85f));
+            var bg = NewImage(airRow, "Bg", HudPalette.Panel);
+            bg.sprite = HudSprites.Rounded;
+            bg.type = Image.Type.Sliced;
+            bg.pixelsPerUnitMultiplier = 2f;
             Stretch(bg.rectTransform);
-            airFillImage = NewImage(airRow, "Fill", new Color(0.25f, 0.72f, 0.95f, 1f));
+            var airClip = NewRect(airRow, "Clip");
+            Stretch(airClip);
+            airClip.gameObject.AddComponent<RectMask2D>();
+            airFillImage = NewImage(airClip, "Fill", new Color(0.22f, 0.72f, 0.95f, 1f));
+            airFillImage.sprite = HudSprites.Rounded;
+            airFillImage.type = Image.Type.Sliced;
+            airFillImage.pixelsPerUnitMultiplier = 2f;
             airFill = airFillImage.rectTransform;
             airFill.anchorMin = new Vector2(0f, 0f);
             airFill.anchorMax = new Vector2(1f, 1f);
             airFill.offsetMin = Vector2.zero;
             airFill.offsetMax = Vector2.zero;
-            AbsoluteText(airRow, VN.AirLabel, 34, Color.white, Vector2.zero, Vector2.one, TextAnchor.MiddleCenter, FontStyle.Bold);
+            var airText = AbsoluteText(airRow, VN.AirLabel, 32, HudPalette.Text, Vector2.zero, Vector2.one, TextAnchor.MiddleCenter, FontStyle.Bold);
+            AddTextShadow(airText);
 
             if (withActions)
             {
@@ -389,8 +424,11 @@ namespace FireSafety
                 actionObjects.Add(rt.gameObject);
                 if (!action.Hold) continue;
 
-                var fill = NewImage(rt, "HoldFill", new Color(1f, 1f, 1f, 0.3f)).rectTransform;
-                fill.SetAsFirstSibling();
+                var clip = NewRect(rt, "Clip");
+                Stretch(clip);
+                clip.SetAsFirstSibling();
+                clip.gameObject.AddComponent<RectMask2D>();
+                var fill = NewImage(clip, "HoldFill", new Color(1f, 1f, 1f, 0.3f)).rectTransform;
                 fill.anchorMax = new Vector2(0f, 1f);
                 holdButtons.Add(new HoldButtonRef { Id = action.Id, Rect = rt, Fill = fill });
             }
@@ -482,11 +520,13 @@ namespace FireSafety
 
             var card = NewRect(rootRt, "Card");
             card.anchorMin = new Vector2(0.06f, 0.12f);
-            card.anchorMax = new Vector2(0.94f, 0.8f);
+            card.anchorMax = new Vector2(0.94f, 0.82f);
             card.offsetMin = Vector2.zero;
             card.offsetMax = Vector2.zero;
             var cardImg = card.gameObject.AddComponent<Image>();
-            cardImg.color = Dark;
+            cardImg.sprite = HudSprites.Rounded;
+            cardImg.type = Image.Type.Sliced;
+            cardImg.color = HudPalette.PanelStrong;
             cardImg.raycastTarget = false;
             var col = card.gameObject.AddComponent<VerticalLayoutGroup>();
             col.padding = new RectOffset(30, 30, 30, 30);
@@ -556,107 +596,200 @@ namespace FireSafety
             if (keypadDisplay != null) keypadDisplay.text = keypadBuffer.Length > 0 ? keypadBuffer : VNBlockedExit.KeypadEmpty;
         }
 
-        /// <summary>Instruction card with extra buttons under it (the first one green when it can be pressed, the others grey).</summary>
         /// <summary>Window-marking screen: a two-way switch for the window row (corridor / car park), then Done, Undo and Quit.</summary>
         public void ShowMarkWindows(string title, string body, string note, Action onQuit, bool corridorSelected,
             string corridorText, string outsideText, Action pickCorridor, Action pickOutside,
             string doneText, Action onDone, string undoText, Action onUndo)
         {
             var col = NewScreen(new Color(0f, 0f, 0f, 0f), 32f, 14f);
-            var card = NewCard(col, 430f);
-            Label(card, title, 42, Color.white, 66f, FontStyle.Bold);
-            instructionBody = Label(card, body, 30, new Color(0.9f, 0.92f, 0.95f), 180f, FontStyle.Normal);
-            Label(card, note ?? string.Empty, 28, new Color(0.6f, 0.9f, 1f), 70f, FontStyle.Normal);
-            instructionError = Label(card, string.Empty, 30, Amber, 70f, FontStyle.Bold);
+            var card = NewCard(col, 420f);
+            card.GetComponent<Image>().color = HudPalette.WithAlpha(HudPalette.PanelStrong, 0.88f);
+            var head = Label(card, title, 40, Amber, 60f, FontStyle.Bold);
+            AddTextShadow(head);
+            instructionBody = Label(card, body, 30, HudPalette.Text, 172f, FontStyle.Normal);
+            FitText(instructionBody, 23, 30);
+            var noteLabel = Label(card, note ?? string.Empty, 28, new Color(0.58f, 0.88f, 1f), 64f, FontStyle.Bold);
+            FitText(noteLabel, 22, 28);
+            instructionError = Label(card, string.Empty, 29, new Color(1f, 0.55f, 0.35f), 66f, FontStyle.Bold);
+            FitText(instructionError, 22, 29);
             Spacer(col, 1f);
             var row = ButtonRow(col, 104f);
-            Button(row, corridorText, corridorSelected ? new Color(0.85f, 0.5f, 0.08f, 1f) : Grey, 104f, pickCorridor);
-            Button(row, outsideText, corridorSelected ? Grey : Blue, 104f, pickOutside);
-            Button(col, doneText, onDone != null ? Green : Grey, 104f, onDone);
+            Button(row, corridorText, corridorSelected ? new Color(0.88f, 0.52f, 0.10f, 1f) : HudPalette.WithAlpha(HudPalette.Neutral, 0.6f), 104f, pickCorridor);
+            Button(row, outsideText, corridorSelected ? HudPalette.WithAlpha(HudPalette.Neutral, 0.6f) : HudPalette.Info, 104f, pickOutside);
+            Button(col, doneText, onDone != null ? HudPalette.Safe : HudPalette.WithAlpha(HudPalette.Neutral, 0.55f), 108f, onDone);
             var bottom = ButtonRow(col, 92f);
-            Button(bottom, undoText, Grey, 92f, onUndo);
-            if (onQuit != null) Button(bottom, VN.QuitButton, Grey, 92f, onQuit);
+            Button(bottom, undoText, HudPalette.Neutral, 92f, onUndo);
+            if (onQuit != null) Button(bottom, VN.QuitButton, HudPalette.Neutral, 92f, onQuit);
         }
 
         public void ShowInstructionWithButtons(string title, string body, string note, Action onQuit, params (string text, Action action)[] extra)
         {
             var col = NewScreen(new Color(0f, 0f, 0f, 0f), 32f, 14f);
-            var card = NewCard(col, 440f);
-            Label(card, title, 42, Color.white, 66f, FontStyle.Bold);
-            instructionBody = Label(card, body, 31, new Color(0.9f, 0.92f, 0.95f), 190f, FontStyle.Normal);
-            Label(card, note ?? string.Empty, 28, new Color(0.6f, 0.9f, 1f), 70f, FontStyle.Normal);
-            instructionError = Label(card, string.Empty, 30, Amber, 70f, FontStyle.Bold);
+            var card = NewCard(col, 430f);
+            card.GetComponent<Image>().color = HudPalette.WithAlpha(HudPalette.PanelStrong, 0.88f);
+            var head = Label(card, title, 40, Amber, 60f, FontStyle.Bold);
+            AddTextShadow(head);
+            instructionBody = Label(card, body, 31, HudPalette.Text, 184f, FontStyle.Normal);
+            FitText(instructionBody, 23, 31);
+            var noteLabel = Label(card, note ?? string.Empty, 28, new Color(0.58f, 0.88f, 1f), 64f, FontStyle.Bold);
+            FitText(noteLabel, 22, 28);
+            instructionError = Label(card, string.Empty, 29, new Color(1f, 0.55f, 0.35f), 66f, FontStyle.Bold);
+            FitText(instructionError, 22, 29);
             Spacer(col, 1f);
-            // First extra button (the main one) full width; the rest share one row with Quit.
-            // A lone extra button (Undo) is a minor action: it goes in the bottom row too.
             int first = extra.Length > 1 ? 1 : 0;
-            if (first == 1) Button(col, extra[0].text, extra[0].action != null ? Green : Grey, 104f, extra[0].action);
+            if (first == 1) Button(col, extra[0].text, extra[0].action != null ? HudPalette.Safe : HudPalette.WithAlpha(HudPalette.Neutral, 0.55f), 108f, extra[0].action);
             var bottom = ButtonRow(col, 92f);
-            for (int i = first; i < extra.Length; i++) Button(bottom, extra[i].text, Grey, 92f, extra[i].action);
-            if (onQuit != null) Button(bottom, VN.QuitButton, Grey, 92f, onQuit);
+            for (int i = first; i < extra.Length; i++) Button(bottom, extra[i].text, HudPalette.Neutral, 92f, extra[i].action);
+            if (onQuit != null) Button(bottom, VN.QuitButton, HudPalette.Neutral, 92f, onQuit);
         }
 
         public void ShowResult(DrillResult r, Action onQuiz, Action onRetry, Action onHome)
         {
-            var col = NewScreen(Dark, 50f, 10f);
-            Label(col, r.Passed ? VN.PassTitle : VN.FailTitle, 96, r.Passed ? new Color(0.35f, 0.95f, 0.5f) : new Color(1f, 0.4f, 0.35f), 130f, FontStyle.Bold);
-            if (!string.IsNullOrEmpty(r.Reason)) Label(col, r.Reason, 36, Amber, 60f, FontStyle.Bold);
-            Label(col, Stars(r.Stars), 70, Amber, 90f, FontStyle.Normal);
+            var col = NewScreen(Dark, 42f, 14f);
 
-            string stats =
-                VN.ScoreLabel + ": " + Mathf.RoundToInt(r.Score) + "/100     " + VN.TimeLabel + ": " + DrillRules.FormatClock(Mathf.FloorToInt(r.Seconds)) + "\n" +
-                VN.HazardLabel + ": " + r.HazardContacts + "     " + VN.WrongLabel + ": " + r.WrongActions + "\n" +
-                VN.MinAirLabel + ": " + Mathf.RoundToInt(r.MinAir * 100f) + "%     " + VN.FpsLabel + ": " + Mathf.RoundToInt(r.FpsAverage) + " / " + Mathf.RoundToInt(r.FpsMin);
-            Label(col, stats, 32, Color.white, 160f, FontStyle.Normal);
-
-            foreach (var a in r.Actions)
+            // Header score card with real star icons (avoids missing Unicode star glyphs on Android).
+            var header = NewCard(col, string.IsNullOrEmpty(r.Reason) ? 330f : 386f);
+            header.GetComponent<Image>().color = HudPalette.PanelStrong;
+            var status = Label(header, r.Passed ? VN.PassTitle : VN.FailTitle, 72, r.Passed ? HudPalette.Safe : HudPalette.Danger, 86f, FontStyle.Bold);
+            AddTextShadow(status);
+            var scoreText = Label(header, Mathf.RoundToInt(r.Score) + " / 100", 88, HudPalette.Text, 102f, FontStyle.Bold);
+            AddTextShadow(scoreText);
+            AddStarRow(header, r.Stars, 78f);
+            if (!string.IsNullOrEmpty(r.Reason))
             {
-                var t = Label(col, (a.Good ? "✓  " : "✗  ") + a.Text, 32, a.Good ? new Color(0.55f, 0.95f, 0.6f) : new Color(1f, 0.55f, 0.5f), 52f, FontStyle.Normal);
-                t.alignment = TextAnchor.MiddleLeft;
+                var reason = Label(header, r.Reason, 32, Amber, 56f, FontStyle.Bold);
+                FitText(reason, 24, 32);
+            }
+
+            // Compact metrics card.
+            var statsCard = NewCard(col, 152f);
+            statsCard.GetComponent<Image>().color = HudPalette.WithAlpha(HudPalette.Panel, 0.85f);
+            string stats =
+                VN.TimeLabel + ": " + DrillRules.FormatClock(Mathf.FloorToInt(r.Seconds)) + "   ·   " +
+                VN.MinAirLabel + ": " + Mathf.RoundToInt(r.MinAir * 100f) + "%\n" +
+                VN.HazardLabel + ": " + r.HazardContacts + "   ·   " + VN.WrongLabel + ": " + r.WrongActions + "   ·   " +
+                VN.FpsLabel + ": " + Mathf.RoundToInt(r.FpsAverage) + "/" + Mathf.RoundToInt(r.FpsMin);
+            var statsLabel = Label(statsCard, stats, 29, HudPalette.TextDim, 114f, FontStyle.Normal);
+            FitText(statsLabel, 22, 29);
+
+            // Checklist rows with clear Check/Cross icons.
+            if (r.Actions.Count > 0)
+            {
+                var listCard = NewCard(col, Mathf.Clamp(r.Actions.Count * 66f + 36f, 120f, 560f));
+                listCard.GetComponent<Image>().color = HudPalette.WithAlpha(HudPalette.PanelStrong, 0.9f);
+                foreach (var a in r.Actions)
+                {
+                    AddChecklistRow(listCard, a.Good, a.Text, 56f);
+                }
             }
 
             Spacer(col, 1f);
-            Button(col, VN.QuizButton, Blue, 120f, onQuiz);
-            Button(col, VN.RetryButton, Red, 120f, onRetry);
-            Button(col, VN.HomeButton, Grey, 110f, onHome);
+            Button(col, VN.QuizButton, HudPalette.Info, 118f, onQuiz);
+            var row = ButtonRow(col, 104f);
+            Button(row, VN.RetryButton, HudPalette.Danger, 104f, onRetry);
+            Button(row, VN.HomeButton, HudPalette.Neutral, 104f, onHome);
         }
 
         public void ShowQuestion(int index, int total, string question, string[] options, Action<int> onPick)
         {
-            var col = NewScreen(Dark, 60f, 24f);
-            Label(col, string.Format(VN.QuizTitleFormat, index + 1, total), 44, Amber, 80f, FontStyle.Bold);
-            Label(col, question, 42, Color.white, 260f, FontStyle.Bold);
+            var col = NewScreen(Dark, 48f, 18f);
+
+            // Header + progress bar so learner sees quiz progress clearly.
+            var head = Label(col, string.Format(VN.QuizTitleFormat, index + 1, total), 40, Amber, 58f, FontStyle.Bold);
+            AddTextShadow(head);
+            var progRow = NewRect(col, "QuizProgress");
+            progRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 18f;
+            var progBg = NewImage(progRow, "Bg", HudPalette.Panel);
+            progBg.sprite = HudSprites.Rounded;
+            progBg.type = Image.Type.Sliced;
+            progBg.pixelsPerUnitMultiplier = 3f;
+            var progClip = NewRect(progRow, "Clip");
+            Stretch(progClip);
+            progClip.gameObject.AddComponent<RectMask2D>();
+            var progFill = NewImage(progClip, "Fill", Amber);
+            progFill.sprite = HudSprites.Rounded;
+            progFill.type = Image.Type.Sliced;
+            progFill.pixelsPerUnitMultiplier = 3f;
+            progFill.rectTransform.anchorMax = new Vector2(total > 0 ? Mathf.Clamp01((index + 1f) / total) : 1f, 1f);
+
+            // Question card.
+            var qCard = NewCard(col, 260f);
+            qCard.GetComponent<Image>().color = HudPalette.PanelStrong;
+            var qText = Label(qCard, question, 38, HudPalette.Text, 220f, FontStyle.Bold);
+            FitText(qText, 26, 38);
+
+            // Left-aligned lettered option buttons (A, B, C, D) for quick reading & easy thumb tapping.
+            string[] letters = { "A", "B", "C", "D", "E", "F" };
             for (int i = 0; i < options.Length; i++)
             {
                 int picked = i;
-                var b = Button(col, options[i], Blue, 170f, () => onPick(picked));
+                string prefix = (i < letters.Length ? letters[i] : (i + 1).ToString()) + ".  ";
+                var b = Button(col, prefix + options[i], HudPalette.Info, 154f, () => onPick(picked));
                 var txt = b.GetComponentInChildren<Text>();
-                txt.fontSize = 34;
-                txt.fontStyle = FontStyle.Normal;
+                txt.alignment = TextAnchor.MiddleLeft;
+                txt.rectTransform.offsetMin = new Vector2(34f, 12f);
+                txt.rectTransform.offsetMax = new Vector2(-28f, -12f);
+                txt.fontStyle = FontStyle.Bold;
+                FitText(txt, 25, 33);
             }
             Spacer(col, 1f);
         }
 
         public void ShowAnswer(bool correct, string correctOption, string explanation, bool isLast, Action onNext)
         {
-            var col = NewScreen(Dark, 60f, 28f);
-            Spacer(col, 0.5f);
-            Label(col, correct ? VN.QuizCorrect : VN.QuizWrong, 80, correct ? new Color(0.35f, 0.95f, 0.5f) : new Color(1f, 0.45f, 0.4f), 130f, FontStyle.Bold);
-            Label(col, VN.QuizAnswerPrefix + correctOption, 38, Color.white, 200f, FontStyle.Bold);
-            if (!string.IsNullOrEmpty(explanation)) Label(col, explanation, 34, new Color(0.85f, 0.88f, 0.92f), 300f, FontStyle.Normal);
+            var col = NewScreen(Dark, 52f, 22f);
+            Spacer(col, 0.35f);
+
+            // Status badge card.
+            var badge = NewCard(col, 220f);
+            badge.GetComponent<Image>().color = HudPalette.WithAlpha(correct ? HudPalette.Safe : HudPalette.Danger, 0.22f);
+            var iconRow = NewRect(badge, "IconRow");
+            iconRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 84f;
+            var iconRt = NewRect(iconRow, "Icon");
+            iconRt.anchorMin = new Vector2(0.5f, 0.5f);
+            iconRt.anchorMax = new Vector2(0.5f, 0.5f);
+            iconRt.sizeDelta = new Vector2(76f, 76f);
+            var iconImg = iconRt.gameObject.AddComponent<Image>();
+            iconImg.sprite = correct ? HudSprites.Check : HudSprites.Cross;
+            iconImg.color = correct ? HudPalette.Safe : HudPalette.Danger;
+            iconImg.raycastTarget = false;
+            var title = Label(badge, correct ? VN.QuizCorrect : VN.QuizWrong, 64, correct ? new Color(0.4f, 0.95f, 0.55f) : new Color(1f, 0.48f, 0.42f), 88f, FontStyle.Bold);
+            AddTextShadow(title);
+
+            // Correct answer card.
+            var ansCard = NewCard(col, 200f);
+            ansCard.GetComponent<Image>().color = HudPalette.PanelStrong;
+            var ansText = Label(ansCard, VN.QuizAnswerPrefix + correctOption, 35, HudPalette.Text, 160f, FontStyle.Bold);
+            FitText(ansText, 25, 35);
+
+            // Explanation card.
+            if (!string.IsNullOrEmpty(explanation))
+            {
+                var expCard = NewCard(col, 300f);
+                expCard.GetComponent<Image>().color = HudPalette.WithAlpha(HudPalette.Panel, 0.85f);
+                var expText = Label(expCard, explanation, 32, HudPalette.TextDim, 260f, FontStyle.Normal);
+                FitText(expText, 24, 32);
+            }
+
             Spacer(col, 1f);
-            Button(col, isLast ? VN.FinishQuizButton : VN.NextButton, Blue, 140f, onNext);
+            Button(col, isLast ? VN.FinishQuizButton : VN.NextButton, HudPalette.Info, 136f, onNext);
         }
 
         public void ShowQuizSummary(int correct, int total, Action onRetry, Action onHome)
         {
-            var col = NewScreen(Dark, 60f, 30f);
+            var col = NewScreen(Dark, 56f, 26f);
+            Spacer(col, 0.8f);
+            var card = NewCard(col, 420f);
+            card.GetComponent<Image>().color = HudPalette.PanelStrong;
+            var head = Label(card, VN.QuizSummaryTitle, 56, HudPalette.Text, 96f, FontStyle.Bold);
+            AddTextShadow(head);
+            int stars = total > 0 ? Mathf.Clamp(Mathf.RoundToInt(3f * correct / total), 0, 3) : 0;
+            AddStarRow(card, stars, 92f);
+            var summary = Label(card, string.Format(VN.QuizSummaryFormat, correct, total), 50, Amber, 110f, FontStyle.Bold);
+            AddTextShadow(summary);
             Spacer(col, 1f);
-            Label(col, VN.QuizSummaryTitle, 64, Color.white, 120f, FontStyle.Bold);
-            Label(col, string.Format(VN.QuizSummaryFormat, correct, total), 48, Amber, 100f, FontStyle.Bold);
-            Spacer(col, 1f);
-            Button(col, VN.RetryButton, Red, 140f, onRetry);
-            Button(col, VN.HomeButton, Grey, 130f, onHome);
+            Button(col, VN.RetryButton, HudPalette.Info, 132f, onRetry);
+            Button(col, VN.HomeButton, HudPalette.Neutral, 120f, onHome);
         }
 
         public void Clear()
@@ -688,11 +821,6 @@ namespace FireSafety
 
         // ---------- building blocks ----------
 
-        static string Stars(int n)
-        {
-            return new string('★', n) + new string('☆', Mathf.Max(0, 3 - n));
-        }
-
         RectTransform NewScreen(Color background, float padding, float spacing)
         {
             Clear();
@@ -721,12 +849,15 @@ namespace FireSafety
         {
             var card = NewRect(parent, "Card");
             var img = card.gameObject.AddComponent<Image>();
-            img.color = Card;
+            img.sprite = HudSprites.Rounded;
+            img.type = Image.Type.Sliced;
+            img.pixelsPerUnitMultiplier = 1.4f;
+            img.color = HudPalette.Bar;
             img.raycastTarget = false;
             card.gameObject.AddComponent<LayoutElement>().preferredHeight = height;
             var layout = card.gameObject.AddComponent<VerticalLayoutGroup>();
-            layout.padding = new RectOffset(30, 30, 20, 20);
-            layout.spacing = 6f;
+            layout.padding = new RectOffset(28, 28, 18, 18);
+            layout.spacing = 8f;
             layout.childControlWidth = true;
             layout.childControlHeight = true;
             layout.childForceExpandWidth = true;
@@ -773,14 +904,18 @@ namespace FireSafety
         {
             var rt = NewRect(parent, "Button");
             var img = rt.gameObject.AddComponent<Image>();
+            img.sprite = HudSprites.Rounded;
+            img.type = Image.Type.Sliced;
+            img.pixelsPerUnitMultiplier = 1.5f;
             img.color = color;
             if (onClick == null) img.color = color * new Color(0.8f, 0.8f, 0.8f, 1f);
             var le = rt.gameObject.AddComponent<LayoutElement>();
             le.preferredHeight = Mathf.Max(88f, height);
             le.flexibleHeight = 0f;
-            var label = AbsoluteText(rt, text, height < 110f ? 36 : 42, Color.white, Vector2.zero, Vector2.one, TextAnchor.MiddleCenter, FontStyle.Bold);
+            var label = AbsoluteText(rt, text, height < 110f ? 34 : 40, Color.white, Vector2.zero, Vector2.one, TextAnchor.MiddleCenter, FontStyle.Bold);
             label.rectTransform.offsetMin = new Vector2(20f, 6f);
             label.rectTransform.offsetMax = new Vector2(-20f, -6f);
+            AddTextShadow(label);
             buttons.Add(new TapButton { Rect = rt, Action = onClick });
             return rt;
         }
@@ -793,9 +928,13 @@ namespace FireSafety
             rt.offsetMin = Vector2.zero;
             rt.offsetMax = Vector2.zero;
             var img = rt.gameObject.AddComponent<Image>();
+            img.sprite = HudSprites.Rounded;
+            img.type = Image.Type.Sliced;
+            img.pixelsPerUnitMultiplier = 1.6f;
             img.color = color;
             buttons.Add(new TapButton { Rect = rt, Action = onClick });
-            AbsoluteText(rt, text, 40, Color.white, Vector2.zero, Vector2.one, TextAnchor.MiddleCenter, FontStyle.Bold);
+            var label = AbsoluteText(rt, text, 38, Color.white, Vector2.zero, Vector2.one, TextAnchor.MiddleCenter, FontStyle.Bold);
+            AddTextShadow(label);
             return rt;
         }
 
@@ -823,6 +962,75 @@ namespace FireSafety
             t.verticalOverflow = VerticalWrapMode.Overflow;
             t.supportRichText = false;
             t.raycastTarget = false;
+        }
+
+        void AddStarRow(RectTransform parent, int count, float size)
+        {
+            var row = NewRect(parent, "Stars");
+            var h = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+            h.spacing = 20f;
+            h.childAlignment = TextAnchor.MiddleCenter;
+            h.childControlWidth = false;
+            h.childControlHeight = false;
+            h.childForceExpandWidth = false;
+            h.childForceExpandHeight = false;
+            var le = row.gameObject.AddComponent<LayoutElement>();
+            le.preferredHeight = size + 12f;
+            for (int i = 0; i < 3; i++)
+            {
+                var s = NewRect(row, "Star" + i);
+                s.sizeDelta = new Vector2(size, size);
+                var img = s.gameObject.AddComponent<Image>();
+                img.sprite = HudSprites.Star;
+                img.color = i < count ? HudPalette.Warn : HudPalette.WithAlpha(HudPalette.TextDim, 0.22f);
+                img.raycastTarget = false;
+            }
+        }
+
+        void AddChecklistRow(RectTransform parent, bool good, string text, float height)
+        {
+            var row = NewRect(parent, "CheckRow");
+            var bg = row.gameObject.AddComponent<Image>();
+            bg.sprite = HudSprites.Rounded;
+            bg.type = Image.Type.Sliced;
+            bg.pixelsPerUnitMultiplier = 2.2f;
+            bg.color = HudPalette.WithAlpha(good ? HudPalette.Safe : HudPalette.Danger, 0.14f);
+            bg.raycastTarget = false;
+            var le = row.gameObject.AddComponent<LayoutElement>();
+            le.preferredHeight = height;
+            le.minHeight = height;
+
+            var icon = NewRect(row, "Icon");
+            icon.anchorMin = new Vector2(0f, 0.5f);
+            icon.anchorMax = new Vector2(0f, 0.5f);
+            icon.pivot = new Vector2(0f, 0.5f);
+            icon.anchoredPosition = new Vector2(14f, 0f);
+            icon.sizeDelta = new Vector2(36f, 36f);
+            var iconImg = icon.gameObject.AddComponent<Image>();
+            iconImg.sprite = good ? HudSprites.Check : HudSprites.Cross;
+            iconImg.color = good ? HudPalette.Safe : HudPalette.Danger;
+            iconImg.raycastTarget = false;
+
+            var label = AbsoluteText(row, text, 29, HudPalette.Text, Vector2.zero, Vector2.one, TextAnchor.MiddleLeft, FontStyle.Normal);
+            label.rectTransform.offsetMin = new Vector2(62f, 4f);
+            label.rectTransform.offsetMax = new Vector2(-16f, -4f);
+            FitText(label, 22, 29);
+        }
+
+        static void FitText(Text t, int min, int max)
+        {
+            t.resizeTextForBestFit = true;
+            t.resizeTextMinSize = min;
+            t.resizeTextMaxSize = max;
+            t.fontSize = max;
+            t.verticalOverflow = VerticalWrapMode.Truncate;
+        }
+
+        static void AddTextShadow(Text t)
+        {
+            var s = t.gameObject.AddComponent<Shadow>();
+            s.effectColor = new Color(0f, 0f, 0f, 0.7f);
+            s.effectDistance = new Vector2(2f, -2f);
         }
 
         static RectTransform NewRect(Transform parent, string name)
