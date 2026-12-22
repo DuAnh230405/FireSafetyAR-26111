@@ -165,7 +165,7 @@ namespace FireSafety.Tests
     public class DataTests
     {
         [Test]
-        public void ScenarioData_Loads_WithScenario1AndComingSoonScenario2()
+        public void ScenarioData_Loads_WithClassroomFire_AndNoComingSoon()
         {
             var json = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/FireSafety/Data/scenario_data.json");
             Assert.IsNotNull(json, "scenario_data.json missing");
@@ -176,12 +176,15 @@ namespace FireSafety.Tests
             Assert.IsTrue(s1.enabled);
             foreach (var kind in new[] { ItemKind.Fire, ItemKind.Bag, ItemKind.DoorA, ItemKind.DoorB, ItemKind.Assembly, ItemKind.Extinguisher, ItemKind.Desk })
             {
-                Assert.IsNotNull(s1.FindKind(kind), "Scenario 1 needs " + kind);
+                Assert.IsNotNull(s1.FindKind(kind), "Classroom fire (scenario 3) needs " + kind);
             }
 
-            var s2 = db.Find("corridor_smoke");
-            Assert.IsNotNull(s2);
-            Assert.IsFalse(s2.enabled);
+            Assert.IsNull(db.Find("corridor_smoke"), "no coming-soon scenario");
+            Assert.AreEqual(3, db.scenarios.Length);
+            foreach (var s in db.scenarios) Assert.IsTrue(s.enabled, s.id + " must be playable");
+            Assert.AreEqual("small_fire", db.scenarios[0].id, "the extinguisher drill is scenario 1 (main)");
+            Assert.AreEqual("blocked_exit", db.scenarios[1].id);
+            Assert.AreEqual("classroom_fire", db.scenarios[2].id);
 
             Assert.GreaterOrEqual(db.quiz.Length, 8);
             foreach (var q in db.quiz)

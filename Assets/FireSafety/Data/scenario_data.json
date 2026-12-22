@@ -36,113 +36,100 @@
   },
   "scenarios": [
     {
-      "id": "classroom_fire",
-      "title": "Kịch bản 1: Cháy trong lớp học",
-      "description": "Đám cháy bùng lên ở cửa A, khói đang lan xuống. Hãy cúi thấp dưới lớp khói, bỏ lại đồ đạc, thoát qua cửa B và đến điểm tập kết.",
+      "id": "small_fire",
+      "title": "Kịch bản 1: Đám cháy nhỏ trong lớp",
+      "description": "Thùng rác cuối lớp bén lửa. Quan sát và quyết định: dập lửa bằng bình bột theo 4 bước PASS, hay rời phòng, đóng cửa và gọi 114.",
       "enabled": true,
-      "items": [
+      "items": [],
+      "roomWidth": 0,
+      "roomDepth": 0,
+      "extinguisher": {
+        "smokeOnlySeconds": 5,
+        "spreadSeconds": 55,
+        "largeFireSpreadSeconds": 30,
+        "reigniteAfterSeconds": 4,
+        "reigniteStrength01": 0.4,
+        "reigniteReactSeconds": 6,
+        "useOcclusion": true,
+        "leaveAfterSpreadSeconds": 20,
+        "timeoutSeconds": 150,
+        "timeGraceSeconds": 75,
+        "escapeMaxScore": 80,
+        "powderSeconds": 12,
+        "damageSweepingBase": 35,
+        "damageStillBase": 18,
+        "damageFlames": 8,
+        "regrowPerSecond": 3,
+        "fireRadius": 0.3,
+        "aimMargin": 0.45,
+        "floorSkirt": 0.5,
+        "baseHeight": 0.6,
+        "sprayRange": 3.5,
+        "sweepMinDegreesPerSecond": 12,
+        "sweepIdleSeconds": 1.5,
+        "watchSeconds": 5
+      },
+      "quiz": [
         {
-          "id": "bag",
-          "label": "Ba lô",
-          "kind": "Bag",
-          "u": 0.06,
-          "v": 0.3,
-          "extraForwardMeters": 0.0,
-          "radius": 0.45
+          "question": "Bước đầu tiên của PASS là gì?",
+          "options": [
+            "Rút chốt an toàn",
+            "Bóp cò thử",
+            "Lắc bình",
+            "Mở nắp bình"
+          ],
+          "correctIndex": 0,
+          "explanation": "Còn chốt thì cò bị khóa, không phun được. Rút chốt luôn là việc đầu tiên."
         },
         {
-          "id": "extinguisher",
-          "label": "Bình chữa cháy",
-          "kind": "Extinguisher",
-          "u": 0.42,
-          "v": 0.18,
-          "extraForwardMeters": 0.0,
-          "radius": 0.0
+          "question": "Phải hướng loa phun vào đâu?",
+          "options": [
+            "Gốc lửa",
+            "Ngọn lửa",
+            "Khói",
+            "Trần nhà phía trên đám cháy"
+          ],
+          "correctIndex": 0,
+          "explanation": "Bột chỉ dập được khi phủ vào chỗ vật đang cháy, tức là gốc lửa."
         },
         {
-          "id": "fire_door_a",
-          "label": "Đám cháy ở cửa A",
-          "kind": "Fire",
-          "u": -0.4,
-          "v": 0.4,
-          "extraForwardMeters": 0.0,
-          "radius": 1.0
+          "question": "Nên đứng cách đám cháy bao xa khi bắt đầu phun?",
+          "options": [
+            "Khoảng 1,5–2 m, lửa nhỏ dần thì tiến lại gần",
+            "Sát đám cháy để phun trúng",
+            "Càng xa càng tốt, trên 5 m",
+            "Không quan trọng"
+          ],
+          "correctIndex": 0,
+          "explanation": "Quá gần thì bị nóng và bột thổi tung vật cháy; quá xa thì bột không tới."
         },
         {
-          "id": "smoke_source",
-          "label": "Nguồn khói",
-          "kind": "SmokeSource",
-          "u": -0.4,
-          "v": 0.4,
-          "extraForwardMeters": 0.0,
-          "radius": 1.0
+          "question": "Kim đồng hồ áp suất chỉ vào vạch đỏ thì sao?",
+          "options": [
+            "Bình không đủ áp suất, cần nạp lại, tìm bình khác",
+            "Bình đầy, dùng được",
+            "Phải lắc mạnh rồi dùng",
+            "Vạch đỏ là bình mới"
+          ],
+          "correctIndex": 0,
+          "explanation": "Kim phải nằm ở vạch xanh. Vạch đỏ nghĩa là bình không còn đủ áp suất để phun."
         },
         {
-          "id": "door_a",
-          "label": "Cửa A (đang cháy)",
-          "kind": "DoorA",
-          "u": -0.5,
-          "v": 0.4,
-          "extraForwardMeters": 0.0,
-          "radius": 1.0
-        },
-        {
-          "id": "desk_1",
-          "label": "Bàn 1",
-          "kind": "Desk",
-          "u": -0.15,
-          "v": 0.5,
-          "extraForwardMeters": 0.0,
-          "radius": 0.0
-        },
-        {
-          "id": "desk_2",
-          "label": "Bàn 2",
-          "kind": "Desk",
-          "u": 0.22,
-          "v": 0.4,
-          "extraForwardMeters": 0.0,
-          "radius": 0.0
-        },
-        {
-          "id": "desk_3",
-          "label": "Bàn 3",
-          "kind": "Desk",
-          "u": 0.18,
-          "v": 0.68,
-          "extraForwardMeters": 0.0,
-          "radius": 0.0
-        },
-        {
-          "id": "door_b",
-          "label": "Cửa B (lối thoát)",
-          "kind": "DoorB",
-          "u": 0.0,
-          "v": 1.0,
-          "extraForwardMeters": 0.0,
-          "radius": 0.8
-        },
-        {
-          "id": "assembly_point",
-          "label": "Điểm tập kết",
-          "kind": "Assembly",
-          "u": 0.0,
-          "v": 1.0,
-          "extraForwardMeters": 1.5,
-          "radius": 0.8
+          "question": "Bình đã hết bột mà lửa vẫn cháy, bạn làm gì?",
+          "options": [
+            "Rời phòng, đóng cửa sau lưng và gọi 114",
+            "Đi tìm bình khác ở tầng dưới rồi quay lại",
+            "Dùng áo đập lửa",
+            "Đứng chờ lửa tự tắt"
+          ],
+          "correctIndex": 0,
+          "explanation": "Đóng cửa làm chậm đám cháy và khói; việc dập tiếp là của lực lượng chữa cháy."
         }
       ]
     },
     {
-      "id": "corridor_smoke",
-      "title": "Kịch bản 2: Khói trong hành lang",
-      "description": "Thoát nạn qua hành lang nhiều khói, tìm lối thoát theo biển chỉ dẫn.",
-      "enabled": false,
-      "items": []
-    },
-    {
       "id": "blocked_exit",
-      "title": "Kịch bản 3: Lối thoát duy nhất bị chặn",
+      "title": "Kịch bản 2: Lối thoát duy nhất bị chặn",
       "description": "Lửa bùng lên ngoài hành lang, chặn cửa duy nhất của lớp học tầng 4. Không mở cửa nóng, chèn khe cửa, đóng cửa sổ phía hành lang, ra cửa sổ phía bãi đỗ xe ra hiệu và gọi 114.",
       "enabled": true,
       "items": [
@@ -461,89 +448,100 @@
       ]
     },
     {
-      "id": "small_fire",
-      "title": "Kịch bản 4: Đám cháy nhỏ trong lớp",
-      "description": "Thùng rác cạnh bục giảng bén lửa. Hô hoạn, kiểm tra bình bột ABC và dập lửa theo 4 bước PASS; lửa lan hoặc hết bột thì rời phòng, đóng cửa và gọi 114.",
+      "id": "classroom_fire",
+      "title": "Kịch bản 3: Cháy trong lớp học",
+      "description": "Đám cháy bùng lên ở cửa A, khói đang lan xuống. Hãy cúi thấp dưới lớp khói, bỏ lại đồ đạc, thoát qua cửa B và đến điểm tập kết.",
       "enabled": true,
-      "items": [],
-      "roomWidth": 0,
-      "roomDepth": 0,
-      "extinguisher": {
-        "smokeOnlySeconds": 5,
-        "spreadSeconds": 55,
-        "leaveAfterSpreadSeconds": 20,
-        "timeoutSeconds": 120,
-        "timeGraceSeconds": 60,
-        "escapeMaxScore": 80,
-        "powderSeconds": 12,
-        "damageSweepingBase": 35,
-        "damageStillBase": 18,
-        "damageFlames": 8,
-        "regrowPerSecond": 3,
-        "fireRadius": 0.3,
-        "aimMargin": 0.45,
-        "floorSkirt": 0.5,
-        "baseHeight": 0.6,
-        "sprayRange": 3.5,
-        "sweepMinDegreesPerSecond": 12,
-        "sweepIdleSeconds": 1.5,
-        "watchSeconds": 5
-      },
-      "quiz": [
+      "items": [
         {
-          "question": "Bước đầu tiên của PASS là gì?",
-          "options": [
-            "Rút chốt an toàn",
-            "Bóp cò thử",
-            "Lắc bình",
-            "Mở nắp bình"
-          ],
-          "correctIndex": 0,
-          "explanation": "Còn chốt thì cò bị khóa, không phun được. Rút chốt luôn là việc đầu tiên."
+          "id": "bag",
+          "label": "Ba lô",
+          "kind": "Bag",
+          "u": 0.06,
+          "v": 0.3,
+          "extraForwardMeters": 0.0,
+          "radius": 0.45
         },
         {
-          "question": "Phải hướng loa phun vào đâu?",
-          "options": [
-            "Gốc lửa",
-            "Ngọn lửa",
-            "Khói",
-            "Trần nhà phía trên đám cháy"
-          ],
-          "correctIndex": 0,
-          "explanation": "Bột chỉ dập được khi phủ vào chỗ vật đang cháy, tức là gốc lửa."
+          "id": "extinguisher",
+          "label": "Bình chữa cháy",
+          "kind": "Extinguisher",
+          "u": 0.42,
+          "v": 0.18,
+          "extraForwardMeters": 0.0,
+          "radius": 0.0
         },
         {
-          "question": "Nên đứng cách đám cháy bao xa khi bắt đầu phun?",
-          "options": [
-            "Khoảng 1,5–2 m, lửa nhỏ dần thì tiến lại gần",
-            "Sát đám cháy để phun trúng",
-            "Càng xa càng tốt, trên 5 m",
-            "Không quan trọng"
-          ],
-          "correctIndex": 0,
-          "explanation": "Quá gần thì bị nóng và bột thổi tung vật cháy; quá xa thì bột không tới."
+          "id": "fire_door_a",
+          "label": "Đám cháy ở cửa A",
+          "kind": "Fire",
+          "u": -0.4,
+          "v": 0.4,
+          "extraForwardMeters": 0.0,
+          "radius": 1.0
         },
         {
-          "question": "Kim đồng hồ áp suất chỉ vào vạch đỏ thì sao?",
-          "options": [
-            "Bình không đủ áp suất, cần nạp lại, tìm bình khác",
-            "Bình đầy, dùng được",
-            "Phải lắc mạnh rồi dùng",
-            "Vạch đỏ là bình mới"
-          ],
-          "correctIndex": 0,
-          "explanation": "Kim phải nằm ở vạch xanh. Vạch đỏ nghĩa là bình không còn đủ áp suất để phun."
+          "id": "smoke_source",
+          "label": "Nguồn khói",
+          "kind": "SmokeSource",
+          "u": -0.4,
+          "v": 0.4,
+          "extraForwardMeters": 0.0,
+          "radius": 1.0
         },
         {
-          "question": "Bình đã hết bột mà lửa vẫn cháy, bạn làm gì?",
-          "options": [
-            "Rời phòng, đóng cửa sau lưng và gọi 114",
-            "Đi tìm bình khác ở tầng dưới rồi quay lại",
-            "Dùng áo đập lửa",
-            "Đứng chờ lửa tự tắt"
-          ],
-          "correctIndex": 0,
-          "explanation": "Đóng cửa làm chậm đám cháy và khói; việc dập tiếp là của lực lượng chữa cháy."
+          "id": "door_a",
+          "label": "Cửa A (đang cháy)",
+          "kind": "DoorA",
+          "u": -0.5,
+          "v": 0.4,
+          "extraForwardMeters": 0.0,
+          "radius": 1.0
+        },
+        {
+          "id": "desk_1",
+          "label": "Bàn 1",
+          "kind": "Desk",
+          "u": -0.15,
+          "v": 0.5,
+          "extraForwardMeters": 0.0,
+          "radius": 0.0
+        },
+        {
+          "id": "desk_2",
+          "label": "Bàn 2",
+          "kind": "Desk",
+          "u": 0.22,
+          "v": 0.4,
+          "extraForwardMeters": 0.0,
+          "radius": 0.0
+        },
+        {
+          "id": "desk_3",
+          "label": "Bàn 3",
+          "kind": "Desk",
+          "u": 0.18,
+          "v": 0.68,
+          "extraForwardMeters": 0.0,
+          "radius": 0.0
+        },
+        {
+          "id": "door_b",
+          "label": "Cửa B (lối thoát)",
+          "kind": "DoorB",
+          "u": 0.0,
+          "v": 1.0,
+          "extraForwardMeters": 0.0,
+          "radius": 0.8
+        },
+        {
+          "id": "assembly_point",
+          "label": "Điểm tập kết",
+          "kind": "Assembly",
+          "u": 0.0,
+          "v": 1.0,
+          "extraForwardMeters": 1.5,
+          "radius": 0.8
         }
       ]
     }

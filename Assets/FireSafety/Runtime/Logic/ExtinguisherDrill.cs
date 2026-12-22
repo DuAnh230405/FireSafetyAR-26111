@@ -53,6 +53,25 @@ namespace FireSafety
         StepBack
     }
 
+    /// <summary>What the learner faces; only the first one can be put out.</summary>
+    public enum FireSituation
+    {
+        SmallFire,    // small fire, good extinguisher: put it out
+        LowPressure,  // small fire, gauge in the red: do not use it, leave
+        LargeFire,    // already too big when the flames show: leave at once
+        Reignition    // small fire that flares up again after it looked out: keep watching, spray again
+    }
+
+    /// <summary>Why the learner has to leave.</summary>
+    public enum LeaveCause
+    {
+        None,
+        Spread,
+        OutOfPowder,
+        NoPressure,
+        TooLarge
+    }
+
     public enum ExtinguisherPhase
     {
         Smouldering,  // smoke only
@@ -93,6 +112,12 @@ namespace FireSafety
         PickedUp,
         GaugeOk,
         GaugeWrong,
+        GaugeRed,        // read correctly: the gauge is in the red, leave
+        Reignited,       // the fire that looked out burns again
+        SlowReaction,
+        FireTooLarge,    // the learner took the extinguisher to a large fire
+        TooCloseMistake,
+        WrongSideMistake,
         PinPulled,
         TriggerLocked,
         SprayStarted,
@@ -112,7 +137,8 @@ namespace FireSafety
     {
         None,
         StayedAfterSpread,
-        TimeUp
+        TimeUp,
+        LeftEmbers
     }
 
     public enum ExtinguisherGood
@@ -125,7 +151,9 @@ namespace FireSafety
         Extinguished,
         Watched,
         LeftAndClosedDoor,
-        Called114
+        Called114,
+        RightDecision,
+        HandledReignition
     }
 
     public enum ExtinguisherMistake
@@ -136,7 +164,10 @@ namespace FireSafety
         WastedPowder,
         TooClose,
         NotWatched,
-        WrongNumber
+        WrongNumber,
+        FoughtLargeFire,
+        SlowToLeave,
+        SlowToReact
     }
 
     /// <summary>
@@ -163,6 +194,21 @@ namespace FireSafety
 
         public event Action<ExtinguisherEvent> Changed;
 
+        public FireSituation Situation { get; }
+        public LeaveCause LeaveCause { get; private set; }
+        /// <summary>The fire has flared up again after it looked out.</summary>
+        public bool Reignited { get; private set; }
+        /// <summary>It looks out, but dark smoke shows that it can burn again.</summary>
+        public bool EmbersLeft => Situation == FireSituation.Reignition && !Reignited && Phase == ExtinguisherPhase.Out;
+        /// <summary>Seconds from the flare-up until powder hit the base again; negative until then.</summary>
+        public float ReactionSeconds { get; private set; } = -1f;
+        float outSeconds;
+        float reigniteSeconds;
+        /// <summary>What the needle really shows.</summary>
+        public bool GaugeIsGreen => Situation != FireSituation.LowPressure && rules.gaugeGreen;
+        /// <summary>Wrong answers given while reading the gauge.</summary>
+        public int GaugeMisreads { get; private set; }
+
         public float Elapsed { get; private set; }
         public FloorPoint Player { get; private set; }
         public float PhoneHeight { get; private set; }
@@ -186,6 +232,18 @@ namespace FireSafety
         public float MustLeaveSeconds { get; private set; }
         /// <summary>Total time the fire has smouldered or burned strongly; it spreads at spreadSeconds.</summary>
         public float StrongSeconds { get; private set; }
+
+        /// <summary>How close the fire is to spreading, 0..1 (the visuals grow with it).</summary>
+        public float SpreadProgress01
+        {
+            get
+            {
+                float at = Situation == FireSituation.LargeFire ? rules.largeFireSpreadSeconds : rules.spreadSeconds;
+                return at <= 0f ? 1f : Clamp01(StrongSeconds / at);
+            }
+        }
+        /// <summary>Powder is landing where it works.</summary>
+        public bool HittingBase => Spraying && Aim == AimZone.Base && FireDistance <= rules.sprayRange;
 
         public AimZone Aim { get; private set; } = AimZone.Off;
         public float FireDistance { get; private set; }
@@ -211,8 +269,10 @@ namespace FireSafety
         public IReadOnlyList<ExtinguisherMistake> Mistakes => mistakes;
         public IReadOnlyList<string> WrongNumbers => wrongNumbers;
 
-        public ExtinguisherDrill(DrillTuning tuning, ExtinguisherTuning rules, ExtinguisherLayout layout, FloorPoint start, float phoneHeight)
+        public ExtinguisherDrill(DrillTuning tuning, ExtinguisherTuning rules, ExtinguisherLayout layout, FloorPoint start, float phoneHeight,
+            FireSituation situation = FireSituation.SmallFire)
         {
+            Situation = situation;
             this.tuning = tuning ?? new DrillTuning();
             this.rules = rules ?? new ExtinguisherTuning();
             this.layout = layout ?? throw new ArgumentNullException(nameof(layout));
@@ -227,6 +287,15 @@ namespace FireSafety
 
         public bool FlamesShown => Phase != ExtinguisherPhase.Smouldering;
         public bool FireOut => FireHealth <= 0f;
+        /// <summary>True when leaving is the right answer now (also before the app says so, for a large fire).</summary>
+        public bool ShouldEscape => !LeftRoom && (Phase == ExtinguisherPhase.MustLeave
+            || (Situation == FireSituation.LargeFire && Phase == ExtinguisherPhase.Burning));
+        /// <summary>The extinguisher is in the learner's hands and still of use.</summary>
+        public bool HoldsUsableExtinguisher => PickedUp && !LeftRoom && LeaveCause != LeaveCause.NoPressure && LeaveCause != LeaveCause.TooLarge;
+        /// <summary>Standing too close to the flames right now.</summary>
+        public bool TooCloseNow => FlamesShown && !FireOut && !LeftRoom && FireDistance < rules.tooCloseDistance;
+        /// <summary>The way out is behind the learner, as seen from the fire.</summary>
+        public bool DoorIsBehind => DoorBehind();
         public float FireStrength01 => rules.fireHealth <= 0f ? 0f : Clamp01(FireHealth / rules.fireHealth);
         public float Powder01 => rules.powderSeconds <= 0f ? 0f : Clamp01(PowderLeft / rules.powderSeconds);
         public float Watch01 => rules.watchSeconds <= 0f ? 1f : Clamp01(WatchSeconds / rules.watchSeconds);
@@ -236,9 +305,9 @@ namespace FireSafety
 
         public bool CanRaiseAlarm => !Finished && !Alarmed;
         public bool CanPickUp => !Finished && !PickedUp && NearExtinguisher && Phase != ExtinguisherPhase.MustLeave && !FireOut;
-        public bool CanCheckGauge => !Finished && PickedUp && !GaugeChecked;
-        public bool CanPullPin => !Finished && PickedUp && GaugeChecked && !PinPulled;
-        public bool CanSpray => !Finished && PinPulled && PowderLeft > 0f;
+        public bool CanCheckGauge => !Finished && PickedUp && !GaugeChecked && !ShouldEscape && !LeftRoom;
+        public bool CanPullPin => !Finished && PickedUp && GaugeChecked && !PinPulled && !ShouldEscape && !LeftRoom;
+        public bool CanSpray => !Finished && PinPulled && PowderLeft > 0f && HoldsUsableExtinguisher;
         public bool CanLeave => !Finished && NearDoor && !LeftRoom && !FireOut;
         public bool CanCall => !Finished && LeftRoom && !Called;
         public bool CanReport => !Finished && Phase == ExtinguisherPhase.Out;
@@ -273,7 +342,8 @@ namespace FireSafety
         {
             get
             {
-                if (Phase == ExtinguisherPhase.MustLeave || (LeftRoom && !Called))
+                if (ShouldEscape && !Alarmed && Phase == ExtinguisherPhase.Burning) return ExtinguisherStep.RaiseAlarm;
+                if (ShouldEscape || (LeftRoom && !Called))
                 {
                     if (LeftRoom) return ExtinguisherStep.Call;
                     return NearDoor ? ExtinguisherStep.LeaveRoom : ExtinguisherStep.GoToDoor;
@@ -294,7 +364,7 @@ namespace FireSafety
         {
             get
             {
-                if (Phase == ExtinguisherPhase.MustLeave) return layout.Door;
+                if (ShouldEscape) return layout.Door;
                 if (!PickedUp && !FireOut) return layout.Extinguisher;
                 return layout.Fire;
             }
@@ -363,6 +433,8 @@ namespace FireSafety
             {
                 Phase = ExtinguisherPhase.Burning;
                 Raise(ExtinguisherEvent.FlamesShown);
+                // Already holding the extinguisher when the fire turns out to be large: no mistake, but put it down and go.
+                if (Situation == FireSituation.LargeFire && PickedUp) EnterMustLeave(ExtinguisherEvent.FireTooLarge, LeaveCause.TooLarge);
             }
 
             TickHold(deltaSeconds);
@@ -381,13 +453,33 @@ namespace FireSafety
                 }
             }
 
+            if (EmbersLeft)
+            {
+                // Runs whether or not the learner looks: turning away is how a flare-up gets missed.
+                outSeconds += deltaSeconds;
+                if (outSeconds >= rules.reigniteAfterSeconds) Reignite();
+            }
+            else if (Reignited && ReactionSeconds < 0f && Phase == ExtinguisherPhase.Burning)
+            {
+                reigniteSeconds += deltaSeconds;
+                if (Spraying && Aim == AimZone.Base && FireDistance <= rules.sprayRange) ReactionSeconds = reigniteSeconds;
+                else if (reigniteSeconds > rules.reigniteReactSeconds && !mistakes.Contains(ExtinguisherMistake.SlowToReact))
+                {
+                    mistakes.Add(ExtinguisherMistake.SlowToReact);
+                    Raise(ExtinguisherEvent.SlowReaction);
+                }
+            }
+
             bool strong = Phase == ExtinguisherPhase.Smouldering
                 || (Phase == ExtinguisherPhase.Burning && FireHealth >= rules.spreadStrength01 * rules.fireHealth);
             if (strong) StrongSeconds += deltaSeconds;
-            if (Phase == ExtinguisherPhase.Burning && StrongSeconds >= rules.spreadSeconds)
+            float spreadAt = Situation == FireSituation.LargeFire ? rules.largeFireSpreadSeconds : rules.spreadSeconds;
+            if (Phase == ExtinguisherPhase.Burning && StrongSeconds >= spreadAt && !LeftRoom)
             {
                 Spread = true;
-                EnterMustLeave(ExtinguisherEvent.FireSpread);
+                // A large fire should have been left alone well before it spread.
+                if (Situation == FireSituation.LargeFire) mistakes.Add(ExtinguisherMistake.SlowToLeave);
+                EnterMustLeave(ExtinguisherEvent.FireSpread, LeaveCause.Spread);
             }
 
             if (Phase == ExtinguisherPhase.MustLeave && !LeftRoom)
@@ -401,6 +493,17 @@ namespace FireSafety
             }
 
             if (Elapsed >= rules.timeoutSeconds) FailWith(ExtinguisherFail.TimeUp);
+        }
+
+        void Reignite()
+        {
+            Reignited = true;
+            FireHealth = rules.fireHealth * rules.reigniteStrength01;
+            WatchSeconds = 0f;
+            Phase = ExtinguisherPhase.Burning;
+            Raise(ExtinguisherEvent.Reignited);
+            // Nothing left to put it out with: the only answer is to leave.
+            if (PowderLeft <= 0f) EnterMustLeave(ExtinguisherEvent.OutOfPowder, LeaveCause.OutOfPowder);
         }
 
         // ---------- Learner actions ----------
@@ -433,13 +536,15 @@ namespace FireSafety
         public bool CheckGauge(bool saysGreen)
         {
             if (!CanCheckGauge) return false;
-            if (saysGreen == rules.gaugeGreen)
+            if (saysGreen == GaugeIsGreen)
             {
                 GaugeChecked = true;
                 done.Add(ExtinguisherGood.CheckedGauge);
-                Raise(ExtinguisherEvent.GaugeOk);
+                if (GaugeIsGreen) Raise(ExtinguisherEvent.GaugeOk);
+                else EnterMustLeave(ExtinguisherEvent.GaugeRed, LeaveCause.NoPressure);
                 return true;
             }
+            GaugeMisreads++;
             Raise(ExtinguisherEvent.GaugeWrong);
             return false;
         }
@@ -470,6 +575,13 @@ namespace FireSafety
         public bool Report()
         {
             if (!CanReport) return false;
+            if (EmbersLeft)
+            {
+                // Walked away from embers: the fire comes back with nobody there.
+                mistakes.Add(ExtinguisherMistake.NotWatched);
+                FailWith(ExtinguisherFail.LeftEmbers);
+                return true;
+            }
             if (WatchSeconds < rules.watchSeconds) mistakes.Add(ExtinguisherMistake.NotWatched);
             else done.Add(ExtinguisherGood.Watched);
             Reported = true;
@@ -537,6 +649,11 @@ namespace FireSafety
                 PickedUp = true;
                 if (!Alarmed) mistakes.Add(ExtinguisherMistake.NoAlarm);
                 Raise(ExtinguisherEvent.PickedUp);
+                if (Situation == FireSituation.LargeFire && Phase == ExtinguisherPhase.Burning)
+                {
+                    mistakes.Add(ExtinguisherMistake.FoughtLargeFire);
+                    EnterMustLeave(ExtinguisherEvent.FireTooLarge, LeaveCause.TooLarge);
+                }
             }
             else if (finished == ExtinguisherAction.LeaveRoom)
             {
@@ -553,7 +670,11 @@ namespace FireSafety
             if (wantSpray && !SprayStarted)
             {
                 SprayStarted = true;
-                if (!DoorBehind()) mistakes.Add(ExtinguisherMistake.WrongSide);
+                if (!DoorBehind())
+                {
+                    mistakes.Add(ExtinguisherMistake.WrongSide);
+                    Raise(ExtinguisherEvent.WrongSideMistake);
+                }
             }
             SetSpraying(wantSpray);
 
@@ -584,7 +705,8 @@ namespace FireSafety
                     {
                         Phase = ExtinguisherPhase.Out;
                         SetSpraying(false);
-                        done.Add(ExtinguisherGood.Extinguished);
+                        if (!done.Contains(ExtinguisherGood.Extinguished)) done.Add(ExtinguisherGood.Extinguished);
+                        if (Reignited) done.Add(ExtinguisherGood.HandledReignition);
                         Raise(ExtinguisherEvent.Extinguished);
                         return;
                     }
@@ -593,7 +715,7 @@ namespace FireSafety
                 if (PowderLeft <= 0f)
                 {
                     SetSpraying(false);
-                    if (!FireOut && Phase == ExtinguisherPhase.Burning) EnterMustLeave(ExtinguisherEvent.OutOfPowder);
+                    if (!FireOut && Phase == ExtinguisherPhase.Burning) EnterMustLeave(ExtinguisherEvent.OutOfPowder, LeaveCause.OutOfPowder);
                 }
             }
             else if (SprayStarted && !FireOut && Phase != ExtinguisherPhase.Smouldering && FireHealth < rules.fireHealth)
@@ -604,14 +726,17 @@ namespace FireSafety
 
         void TickTooClose(float deltaSeconds)
         {
-            if (FireOut || !FlamesShown || FireDistance >= rules.tooCloseDistance)
+            if (!TooCloseNow)
             {
                 closeSeconds = 0f;
                 return;
             }
             closeSeconds += deltaSeconds;
             if (closeSeconds > rules.tooCloseSeconds && !mistakes.Contains(ExtinguisherMistake.TooClose))
+            {
                 mistakes.Add(ExtinguisherMistake.TooClose);
+                Raise(ExtinguisherEvent.TooCloseMistake);
+            }
         }
 
         void UpdateSweep(AimDirection aim, float deltaSeconds)
@@ -647,8 +772,9 @@ namespace FireSafety
             return cos <= (float)Math.Cos(rules.doorBehindMinAngle * Math.PI / 180.0) + 1e-4f;
         }
 
-        void EnterMustLeave(ExtinguisherEvent reason)
+        void EnterMustLeave(ExtinguisherEvent reason, LeaveCause cause)
         {
+            LeaveCause = cause;
             Phase = ExtinguisherPhase.MustLeave;
             MustLeaveSeconds = 0f;
             SetSpraying(false);
@@ -678,7 +804,11 @@ namespace FireSafety
             Escaped = escaped;
             Phase = ExtinguisherPhase.Finished;
             Score = RawScore();
-            if (escaped) Score = Math.Min(Score, rules.escapeMaxScore);
+            // Leaving is the full answer when the fire was too large or the extinguisher was empty; otherwise it could have been put out.
+            bool rightToLeave = escaped && (Situation == FireSituation.LargeFire || LeaveCause == LeaveCause.NoPressure);
+            if (escaped && !rightToLeave) Score = Math.Min(Score, rules.escapeMaxScore);
+            if (rightToLeave && !mistakes.Contains(ExtinguisherMistake.FoughtLargeFire) && !mistakes.Contains(ExtinguisherMistake.SlowToLeave))
+                done.Add(ExtinguisherGood.RightDecision);
             Passed = Score >= tuning.passScore;
             Stars = DrillRules.Stars(Score, Passed, tuning.star3Score, tuning.star2Score, tuning.star1Score);
         }

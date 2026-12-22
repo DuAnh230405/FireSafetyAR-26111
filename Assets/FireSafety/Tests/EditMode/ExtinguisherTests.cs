@@ -15,10 +15,10 @@ namespace FireSafety.Tests
         // 2 m from the fire with the door behind.
         static readonly FloorPoint SprayPos = new FloorPoint(0f, 2f);
 
-        static ExtinguisherDrill Make(ExtinguisherTuning t = null)
+        static ExtinguisherDrill Make(ExtinguisherTuning t = null, FireSituation situation = FireSituation.SmallFire)
         {
             var layout = new ExtinguisherLayout { Door = Door, Fire = Fire, Extinguisher = Ext };
-            return new ExtinguisherDrill(new DrillTuning(), t ?? new ExtinguisherTuning(), layout, Door, H);
+            return new ExtinguisherDrill(new DrillTuning(), t ?? new ExtinguisherTuning(), layout, Door, H, situation);
         }
 
         static AimDirection AtBase(FloorPoint from, float side = 0f)
@@ -365,6 +365,170 @@ namespace FireSafety.Tests
             for (int i = 0; i < 100; i++) d.Tick(Dt, Door, H, AtFlames(Door), tracking: false);
             Assert.AreEqual(0f, d.Elapsed, 0.001f);
             Assert.IsFalse(d.FlamesShown);
+        }
+
+        static void TakeExtinguisher(ExtinguisherDrill d)
+        {
+            Assert.IsTrue(d.StartHold(ExtinguisherAction.PickUp), "pick up");
+            Run(d, 1.1f, Ext, AtFlames(Ext));
+        }
+
+        static void LeaveAndCall(ExtinguisherDrill d)
+        {
+            Run(d, 0.1f, Door, AtFlames(Door));
+            Assert.IsTrue(d.StartHold(ExtinguisherAction.LeaveRoom), "leave");
+            Run(d, 2.1f, Door, AtFlames(Door));
+            Assert.IsTrue(d.LeftRoom, "left");
+            Assert.IsTrue(d.Dial("114"));
+        }
+
+        [Test]
+        public void RedGaugeMeansLeaveForFullScore()
+        {
+            var d = Make(null, FireSituation.LowPressure);
+            Run(d, 6f, Door, AtFlames(Door));
+            d.RaiseAlarm();
+            TakeExtinguisher(d);
+            Assert.IsFalse(d.CheckGauge(true), "it is red");
+            Assert.AreEqual(1, d.GaugeMisreads);
+            Assert.IsTrue(d.CheckGauge(false));
+            Assert.AreEqual(LeaveCause.NoPressure, d.LeaveCause);
+            Assert.IsFalse(d.CanPullPin);
+            Assert.IsFalse(d.HoldsUsableExtinguisher);
+            LeaveAndCall(d);
+            Assert.AreEqual(100f, d.Score, 0.01f);
+            Assert.IsTrue(Contains(d.Done, ExtinguisherGood.RightDecision));
+        }
+
+        [Test]
+        public void LargeFireLeavingAtOnceIsFullScore()
+        {
+            var d = Make(null, FireSituation.LargeFire);
+            Run(d, 1f, Door, AtFlames(Door));
+            d.RaiseAlarm();
+            Assert.IsFalse(d.ShouldEscape, "only smoke so far");
+            Run(d, 5f, Door, AtFlames(Door));
+            Assert.IsTrue(d.ShouldEscape);
+            Assert.AreEqual(ExtinguisherStep.LeaveRoom, d.NextStep);
+            Assert.AreEqual(4, HudProgress.Extinguisher(d).Total);
+            Assert.AreEqual(7, HudProgress.Extinguisher(d, false).Total, "test mode does not give it away");
+            LeaveAndCall(d);
+            Assert.AreEqual(100f, d.Score, 0.01f);
+            Assert.AreEqual(3, d.Stars);
+            Assert.IsFalse(d.Spread);
+        }
+
+        [Test]
+        public void TakingTheExtinguisherToALargeFireIsAMistake()
+        {
+            var d = Make(null, FireSituation.LargeFire);
+            Run(d, 6f, Door, AtFlames(Door));
+            d.RaiseAlarm();
+            TakeExtinguisher(d);
+            Assert.AreEqual(ExtinguisherPhase.MustLeave, d.Phase);
+            CollectionAssert.Contains(d.Mistakes, ExtinguisherMistake.FoughtLargeFire);
+            Assert.IsFalse(d.CanCheckGauge);
+            LeaveAndCall(d);
+            Assert.AreEqual(90f, d.Score, 0.01f);
+            Assert.IsFalse(Contains(d.Done, ExtinguisherGood.RightDecision));
+        }
+
+        [Test]
+        public void HoldingItAlreadyWhenALargeFireShowsIsNoMistake()
+        {
+            var d = Make(null, FireSituation.LargeFire);
+            Run(d, 1f, Door, AtFlames(Door));
+            d.RaiseAlarm();
+            TakeExtinguisher(d);
+            Run(d, 4f, Door, AtFlames(Door));
+            Assert.AreEqual(LeaveCause.TooLarge, d.LeaveCause);
+            Assert.AreEqual(0, d.Mistakes.Count);
+        }
+
+        [Test]
+        public void WaitingInALargeFireIsSlowAndThenFails()
+        {
+            var d = Make(null, FireSituation.LargeFire);
+            Run(d, 30.2f, Door, AtFlames(Door));
+            Assert.IsTrue(d.Spread);
+            CollectionAssert.Contains(d.Mistakes, ExtinguisherMistake.SlowToLeave);
+            Run(d, 21f, Door, AtFlames(Door));
+            Assert.AreEqual(ExtinguisherFail.StayedAfterSpread, d.Fail);
+        }
+
+        [Test]
+        public void ChoosingToLeaveAFireYouCouldPutOutIsCapped()
+        {
+            var d = Make();
+            Run(d, 6f, Door, AtFlames(Door));
+            d.RaiseAlarm();
+            LeaveAndCall(d);
+            Assert.AreEqual(80f, d.Score, 0.01f);
+        }
+
+        [Test]
+        public void ReignitionPutOutAgainIsFullScore()
+        {
+            var d = Make(null, FireSituation.Reignition);
+            Prepare(d);
+            SweepUntilOut(d, 9f);
+            Assert.IsTrue(d.EmbersLeft);
+            Run(d, 4.2f, SprayPos, AtBase(SprayPos));
+            Assert.IsTrue(d.Reignited);
+            Assert.AreEqual(ExtinguisherPhase.Burning, d.Phase);
+            SweepUntilOut(d, 9f);
+            Assert.IsTrue(d.FireOut, "enough powder left for the second time");
+            Assert.Less(d.ReactionSeconds, 1f);
+            Run(d, 5.1f, SprayPos, AtBase(SprayPos));
+            Assert.IsTrue(d.FireOut, "it only comes back once");
+            Assert.IsTrue(d.Report());
+            Assert.AreEqual(0, d.Mistakes.Count);
+            Assert.AreEqual(100f, d.Score, 0.01f);
+            Assert.IsTrue(Contains(d.Done, ExtinguisherGood.HandledReignition));
+        }
+
+        [Test]
+        public void WalkingAwayFromEmbersFails()
+        {
+            var d = Make(null, FireSituation.Reignition);
+            Prepare(d);
+            SweepUntilOut(d, 9f);
+            Run(d, 1f, SprayPos, AtBase(SprayPos));
+            Assert.IsTrue(d.Report());
+            Assert.IsFalse(d.Passed);
+            Assert.AreEqual(ExtinguisherFail.LeftEmbers, d.Fail);
+        }
+
+        [Test]
+        public void LookingAwayDuringReignitionIsASlowReaction()
+        {
+            var d = Make(null, FireSituation.Reignition);
+            Prepare(d);
+            SweepUntilOut(d, 9f);
+            Run(d, 11f, SprayPos, new AimDirection(0f, 0f, -1f));
+            CollectionAssert.Contains(d.Mistakes, ExtinguisherMistake.SlowToReact);
+        }
+
+        [Test]
+        public void WarningsAreRaisedWhenTheMistakeHappens()
+        {
+            var d = Make();
+            Prepare(d);
+            int close = 0, side = 0;
+            d.Changed += e =>
+            {
+                if (e == ExtinguisherEvent.TooCloseMistake) close++;
+                if (e == ExtinguisherEvent.WrongSideMistake) side++;
+            };
+            var beyond = new FloorPoint(0f, 4.7f);
+            Assert.IsTrue(d.DoorIsBehind);
+            Run(d, 3f, beyond, AimDirection.Towards(beyond, H, Fire, 0.15f));
+            Assert.IsTrue(d.TooCloseNow);
+            Assert.IsFalse(d.DoorIsBehind);
+            d.SetTrigger(true);
+            Run(d, 0.5f, beyond, AimDirection.Towards(beyond, H, Fire, 0.15f));
+            Assert.AreEqual(1, close);
+            Assert.AreEqual(1, side);
         }
 
         static bool Contains(System.Collections.Generic.IReadOnlyList<ExtinguisherGood> list, ExtinguisherGood g)

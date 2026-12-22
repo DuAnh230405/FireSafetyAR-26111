@@ -13,6 +13,7 @@ namespace FireSafety
     public sealed class ExtinguisherHudSandbox : MonoBehaviour
     {
         public bool practiceMode = true;
+        public FireSituation situation;
         [Tooltip("Also build the AR visuals (bin, flames, extinguisher, powder) around Camera.main, with a grey floor.")]
         public bool show3D = true;
         public DrillVisualKit visualKit;
@@ -61,14 +62,14 @@ namespace FireSafety
             pitch = -32f;
             resultShown = false;
             held = null;
-            drill = new ExtinguisherDrill(tuning, rules, layout, pos, phoneHeight);
+            drill = new ExtinguisherDrill(tuning, rules, layout, pos, phoneHeight, situation);
             kit.Show(VNExtinguisher.HudTitle, practiceMode, Restart);
             if (show3D)
             {
                 if (stage != null) stage.Destroy();
                 // Door at the origin looking into the room along +Z.
                 stage = SmallFireStage.Build(transform, visualKit, new Vector3(layout.Fire.X, 0f, layout.Fire.Z),
-                    new Vector3(layout.Extinguisher.X, 0f, layout.Extinguisher.Z) - Vector3.forward * 0.3f, Vector3.forward);
+                    new Vector3(layout.Extinguisher.X, 0f, layout.Extinguisher.Z) - Vector3.forward * 0.3f, Vector3.forward, situation);
             }
         }
 

@@ -286,7 +286,7 @@ namespace FireSafety
             fireLight.range = 8f;
             fireLight.intensity = 4f;
 
-            // Smoke layer inside the room (shared visual of scenario 1).
+            // Smoke layer inside the room (shared visual of scenario 3, classroom_fire).
             var frame = RoomFrame.Create(new Vector3(w * 0.5f, 0f, 0f), new Vector3(w * 0.5f, 0f, d), standingHeight, db.tuning);
             Vector3 smokeSource = doorItem != null ? new Vector3(doorItem.x, 0f, doorItem.z + 0.3f) : Vector3.zero;
             smoke = SmokeVisual.Create(room, frame, smokeSource, kit);

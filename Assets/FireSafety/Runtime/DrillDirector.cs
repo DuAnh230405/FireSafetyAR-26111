@@ -14,6 +14,7 @@ namespace FireSafety
         CalibrateStart,
         CalibrateEnd,
         MarkOpenings,
+        Briefing,
         Countdown,
         Drill,
         Result,
@@ -22,9 +23,9 @@ namespace FireSafety
     }
 
     /// <summary>
-    /// Runs the drills. This file holds the shared flow and scenario 1; DrillDirector.BlockedExit.cs holds the
+    /// Runs the drills. This file holds the shared flow and scenario 3 (classroom_fire); DrillDirector.BlockedExit.cs holds the
     /// "only exit blocked" scenario (it replaces calibration with marking the real door and windows).
-    /// Scenario 1 "Fire in the classroom": the learner evacuates physically in a real room.
+    /// Scenario 3 "Fire in the classroom" (classroom_fire): the learner evacuates physically in a real room.
     /// Flow: Home -> Scenario menu -> Scan floor -> Calibrate S and E -> Countdown -> Drill -> Result -> Quiz -> Summary.
     /// Decision points during the drill are physical actions: stay low under the smoke, avoid the fire and burning Door A,
     /// leave the backpack, do not grab the extinguisher for a spreading fire, exit through Door B, do not go back inside,
@@ -123,6 +124,12 @@ namespace FireSafety
             ui = new DrillScreens(transform, kit.Font);
             hud = new DrillHudKit(transform, kit.Font, 12);
             sound = gameObject.AddComponent<AlarmSynth>();
+            hud.Tapped = () =>
+            {
+                sound.TapTick();
+                Haptics.Play(Haptics.Strength.Light);
+            };
+            EnsureAnchorManager();
             GoHome();
         }
 

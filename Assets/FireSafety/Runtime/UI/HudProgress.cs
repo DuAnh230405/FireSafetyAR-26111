@@ -57,11 +57,12 @@ namespace FireSafety
 
         /// <summary>
         /// Extinguisher drill: the put-out path has 7 steps (alarm, extinguisher, gauge, pin, spray, watch, report).
+        /// With reveal false (test mode) a large fire does not give itself away through the dots.
         /// Once the learner must leave, the dots switch to the escape path (alarm, door, leave, call 114).
         /// </summary>
-        public static HudSteps Extinguisher(ExtinguisherDrill d)
+        public static HudSteps Extinguisher(ExtinguisherDrill d, bool reveal = true)
         {
-            if (d.Phase == ExtinguisherPhase.MustLeave || d.LeftRoom || d.Escaped)
+            if (d.Phase == ExtinguisherPhase.MustLeave || d.LeftRoom || d.Escaped || (reveal && d.ShouldEscape))
             {
                 bool[] esc = { d.Alarmed, d.NearDoor || d.LeftRoom, d.LeftRoom, d.Called };
                 return Count(esc, VNExtinguisher.Step(d.NextStep));
@@ -89,7 +90,8 @@ namespace FireSafety
         /// <summary>Tone of the extinguisher hint: red when the learner must leave, amber for a correction, blue otherwise.</summary>
         public static HudTone ExtinguisherHintTone(ExtinguisherDrill d)
         {
-            if (d.Phase == ExtinguisherPhase.MustLeave && !d.LeftRoom) return HudTone.Danger;
+            if (d.ShouldEscape) return HudTone.Danger;
+            if (d.EmbersLeft) return HudTone.Warn;
             if (d.Phase == ExtinguisherPhase.Out) return HudTone.Safe;
             if (d.ShouldSweep) return HudTone.Warn;
             if (!d.Alarmed && d.FlamesShown) return HudTone.Warn;

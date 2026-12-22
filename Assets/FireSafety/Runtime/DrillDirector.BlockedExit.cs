@@ -7,7 +7,7 @@ using UnityEngine.XR.ARSubsystems;
 namespace FireSafety
 {
     /// <summary>
-    /// Scenario "only exit blocked" (blocked_exit), in the real room:
+    /// Scenario 2 "only exit blocked" (blocked_exit), in the real room:
     /// Scan floor -> Mark openings (tap the door threshold, then the lower edge of each window) -> Countdown -> Drill -> Result -> Quiz.
     /// Rules live in BlockedExitDrill; this part feeds it the phone position and turns its state into AR visuals and HUD buttons.
     /// </summary>
@@ -73,12 +73,12 @@ namespace FireSafety
             else GoCalibrateStart();
         }
 
-        /// <summary>Play again: same marks for the blocked-exit scenario, a new S/E calibration for scenario 1.</summary>
+        /// <summary>Play again: same marks for the blocked-exit scenario, a new S/E calibration for scenario 3 (classroom_fire).</summary>
         void RestartScenario()
         {
             if (FireMode)
             {
-                if (fireLayout != null) BeginFireCountdown();
+                if (fireLayout != null) ShowFireBriefing();
                 else GoMarkFire();
                 return;
             }
@@ -903,6 +903,12 @@ namespace FireSafety
         void ApplyBlockedEmission()
         {
             if (blockedStage != null) blockedStage.SetEmissionScale(stats.EmissionScale);
+            if (fireStage != null)
+            {
+                fireStage.SetEmissionScale(stats.EmissionScale);
+                // Depth costs the most: give it up last.
+                if (stats.PerfLevel >= 2) SetOcclusion(false);
+            }
         }
     }
 }

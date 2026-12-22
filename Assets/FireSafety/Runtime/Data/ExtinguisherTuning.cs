@@ -21,6 +21,15 @@ namespace FireSafety
         public float timeGraceSeconds = 60f;     // score loses timePenaltyPerSecond for each second past this
         public float escapeMaxScore = 80f;       // the fire was not put out
 
+        // Situations: a large fire spreads sooner; leaving is then the full-score answer.
+        public float largeFireSpreadSeconds = 30f;
+        // Reignition: embers flare up again this long after the fire looked out, at this share of full strength.
+        public float reigniteAfterSeconds = 4f;
+        public float reigniteStrength01 = 0.4f;
+        public float reigniteReactSeconds = 6f;  // spraying the base later than this counts as a slow reaction
+        // LiDAR / ARCore depth: real desks and people hide the virtual fire behind them.
+        public bool useOcclusion = true;
+
         // Holds (seconds) and reach (horizontal metres).
         public float pickupHoldSeconds = 1f;
         public float leaveHoldSeconds = 2f;

@@ -1,0 +1,282 @@
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+
+namespace FireSafety.EditorTools
+{
+    /// <summary>Renders scenario 1 screens that need no AR (briefing, red and green gauge, small and large fire) to Temp/kb1_*.png.</summary>
+    public static class Kb1Snapshots
+    {
+        const int W = 591, H = 1280;
+
+        [MenuItem("Fire Safety/Snapshots of Scenario 1")]
+        public static void Take()
+        {
+            var root = new GameObject("Kb1Snapshots");
+            var cam = new GameObject("Cam").AddComponent<Camera>();
+            cam.transform.SetParent(root.transform, false);
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.55f, 0.57f, 0.6f);
+            cam.nearClipPlane = 0.05f;
+            cam.fieldOfView = 60f;
+            // The flames are soft particles: they need the depth texture, which the scene's camera has. (No URP reference here, hence by name.)
+            var urp = System.Type.GetType("UnityEngine.Rendering.Universal.UniversalAdditionalCameraData, Unity.RenderPipelines.Universal.Runtime");
+            if (urp != null)
+            {
+                var data = cam.gameObject.AddComponent(urp);
+                urp.GetProperty("requiresDepthTexture")?.SetValue(data, true);
+            }
+            var rt = new RenderTexture(W, H, 24);
+            cam.targetTexture = rt;
+            try
+            {
+                var kit = root.AddComponent<DrillVisualKit>();
+                kit.extinguisherModelPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/FireSafety/Models/FireExtinguisher_ABC4.glb");
+                kit.largeFlamesPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/UnityTechnologies/ParticlePack/EffectExamples/Fire & Explosion Effects/Prefabs/LargeFlames.prefab");
+
+                foreach (var s in new[] { FireSituation.SmallFire, FireSituation.LowPressure })
+                {
+                    var stage = SmallFireStage.Build(root.transform, kit, new Vector3(0f, 0f, 4f), Vector3.zero, Vector3.forward, s);
+                    // The gauge is on the front (+Z), about 0.45 m up.
+                    cam.transform.position = new Vector3(0f, 0.47f, 0.35f);
+                    cam.transform.LookAt(new Vector3(0f, 0.45f, 0f));
+                    Save(cam, rt, "gauge_" + s);
+                    Object.DestroyImmediate(stage.Root.gameObject);
+                }
+
+                kit.handPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/FireSafety/Models/VirtualHand.glb");
+                kit.smokePrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Prefab_Smoke.prefab");
+                kit.smokeParticleMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/Prefabs/Materials/SmokeParticle.mat");
+                Play(root.transform, kit, cam, rt, FireSituation.SmallFire, "burning", 5.5f, false, 0f);
+                Play(root.transform, kit, cam, rt, FireSituation.SmallFire, "spray", 6f, true, 1.2f);
+                Play(root.transform, kit, cam, rt, FireSituation.LargeFire, "large", 9f, false, 0f);
+                Play(root.transform, kit, cam, rt, FireSituation.Reignition, "embers", 6f, true, 3.6f);
+                Play(root.transform, kit, cam, rt, FireSituation.SmallFire, "out", 6f, true, 5f);
+
+                foreach (var f in new[] { "gaugestep", "gaugeread", "pin", "pinhalf", "pinfallback", "pintest", "keypad", "result" }) CloseUp(root.transform, kit, cam, f);
+                cam.targetTexture = rt;
+
+                var ui = new DrillScreens(root.transform, kit.Font);
+                var canvas = root.GetComponentInChildren<Canvas>();
+                canvas.renderMode = RenderMode.ScreenSpaceCamera;
+                canvas.worldCamera = cam;
+                canvas.planeDistance = 1f;
+                cam.transform.position = Vector3.up * 10f;
+                ui.ShowBriefing(VNExtinguisher.BriefTitle, VNExtinguisher.BriefBody, VNExtinguisher.BriefTest, VNExtinguisher.BriefTestNote, () => { },
+                    VNExtinguisher.BriefPractice, new (string, System.Action)[]
+                    {
+                        (VNExtinguisher.SituationSmall, () => { }), (VNExtinguisher.SituationReignite, () => { }), (VNExtinguisher.SituationLow, () => { }), (VNExtinguisher.SituationLarge, () => { })
+                    }, VN.QuitButton, () => { });
+                Canvas.ForceUpdateCanvases();
+                Save(cam, rt, "briefing");
+                ui.ShowHome(() => { });
+                Canvas.ForceUpdateCanvases();
+                Save(cam, rt, "home");
+                ui.SetHeat(0.85f);
+                Canvas.ForceUpdateCanvases();
+                Save(cam, rt, "heat");
+            }
+            finally
+            {
+                cam.targetTexture = null;
+                rt.Release();
+                Object.DestroyImmediate(root);
+            }
+            Debug.Log("[FireSafety] Snapshots written to Temp/kb1_*.png");
+        }
+
+        /// <summary>Plays the rules to a moment and draws it from 2 m away, phone 1.4 m up.</summary>
+        static void Play(Transform root, DrillVisualKit kit, Camera cam, RenderTexture rt, FireSituation s, string name, float wait, bool spray, float spraySeconds)
+        {
+            const float dt = 1f / 30f;
+            var layout = new ExtinguisherLayout { Door = new FloorPoint(0f, 0f), Fire = new FloorPoint(0f, 4f), Extinguisher = new FloorPoint(0.5f, 0.3f) };
+            var start = new FloorPoint(0f, 0.2f);
+            var at = new FloorPoint(0f, 2f);
+            var rules = new ExtinguisherTuning { powderSeconds = 12f, damageSweepingBase = 35f, damageStillBase = 35f };
+            var d = new ExtinguisherDrill(new DrillTuning(), rules, layout, start, 1.4f, s);
+            var stage = SmallFireStage.Build(root, kit, new Vector3(0f, 0f, 4f), new Vector3(0.5f, 0f, 0f), Vector3.forward, s);
+            var aim = AimDirection.Towards(at, 1.4f, layout.Fire, 0.15f);
+            cam.transform.position = new Vector3(0f, 1.4f, 2f);
+            cam.transform.rotation = Quaternion.LookRotation(new Vector3(aim.X, aim.Y, aim.Z));
+            float t = 0f;
+            d.RaiseAlarm();
+            if (spray)
+            {
+                d.StartHold(ExtinguisherAction.PickUp);
+                for (; t < 1.1f; t += dt) d.Tick(dt, start, 1.4f, aim);
+                d.CheckGauge(true);
+                d.PullPin();
+            }
+            for (; t < wait; t += dt) d.Tick(dt, at, 1.4f, aim);
+            stage.SkipPinForPreview();
+            d.SetTrigger(spray);
+            for (float u = 0f; u < Mathf.Max(0.5f, spraySeconds); u += dt)
+            {
+                d.Tick(dt, at, 1.4f, aim);
+                if (d.FireOut) d.SetTrigger(false);
+                stage.Sync(d, cam, t + u);
+                foreach (var ps in root.GetComponentsInChildren<ParticleSystem>()) Advance(ps, dt);
+            }
+            // Let the plumes build up.
+            stage.Sync(d, cam, 0f);
+            string counts = "";
+            foreach (var ps in root.GetComponentsInChildren<ParticleSystem>())
+            {
+                Advance(ps, name == "spray" ? 0.4f : 2.5f);
+                counts += ps.name + "=" + ps.particleCount + " ";
+            }
+            File.AppendAllText("Temp/kb1_counts.txt", name + ": " + counts + "\n");
+            Save(cam, rt, name);
+            for (int i = cam.transform.childCount - 1; i >= 0; i--) Object.DestroyImmediate(cam.transform.GetChild(i).gameObject);
+            Object.DestroyImmediate(stage.Root.gameObject);
+        }
+
+        /// <summary>The gauge and pin steps as the learner sees them on an iPhone (1179 x 2556, notch included), HUD and labels on top.</summary>
+        static void CloseUp(Transform root, DrillVisualKit kit, Camera cam, string name)
+        {
+            const int w = 1179, h = 2556;
+            const float dt = 1f / 30f;
+            bool practice = name != "pintest";
+            var layout = new ExtinguisherLayout { Door = new FloorPoint(0f, 0f), Fire = new FloorPoint(0f, 4f), Extinguisher = new FloorPoint(0.5f, 0.3f) };
+            var at = new FloorPoint(0f, 0.2f);
+            var d = new ExtinguisherDrill(new DrillTuning(), new ExtinguisherTuning(), layout, at, 1.4f, FireSituation.SmallFire);
+            var stage = SmallFireStage.Build(root, kit, new Vector3(0f, 0f, 4f), new Vector3(0.5f, 0f, 0f), Vector3.forward, FireSituation.SmallFire);
+            var aim = AimDirection.Towards(at, 1.4f, layout.Fire, 0.15f);
+            cam.transform.position = new Vector3(0f, 1.4f, 0.2f);
+            cam.transform.rotation = Quaternion.LookRotation(new Vector3(aim.X, aim.Y, aim.Z));
+            for (float t = 0f; t < 6f; t += dt) d.Tick(dt, at, 1.4f, aim);
+            d.RaiseAlarm();
+            d.StartHold(ExtinguisherAction.PickUp);
+            for (float t = 0f; t < 1.2f; t += dt) d.Tick(dt, at, 1.4f, aim);
+            if (!name.StartsWith("gauge")) d.CheckGauge(true);
+            stage.ZoomGauge = name == "gaugeread";
+            stage.PinPull01 = name == "pinhalf" ? 0.6f : 0f;
+
+            var big = new RenderTexture(w, h, 24);
+            cam.targetTexture = big;
+            for (int i = 0; i < 60; i++) stage.Sync(d, cam, i * dt);
+            Texture2D world = Grab(cam, big, w, h);
+
+            var parts = new System.Collections.Generic.List<HudPart>();
+            void Add(SmallFireStage.Part p, string id, string label, bool active, Vector2 arrow, int side)
+            {
+                if (stage.TryPartScreen(cam, p, out Vector2 at2)) parts.Add(new HudPart { Id = id, Label = label, Screen = at2, Active = active, Arrow = arrow, Side = side });
+            }
+            Vector2 travel = Vector2.zero;
+            if (name == "pin" || name == "pinfallback") stage.TryPinScreenTravel(cam, out travel);
+            if (name == "gaugestep") Add(SmallFireStage.Part.Gauge, "gauge", VNExtinguisher.PartGauge, true, Vector2.zero, -1);
+            if (name != "gaugeread")
+            {
+                Add(SmallFireStage.Part.Pin, "pin", practice && d.CanPullPin ? VNExtinguisher.PartPinPull : string.Empty, practice && d.CanPullPin, travel, d.CanPullPin ? 2 : 0);
+                Add(SmallFireStage.Part.Lever, "lever", string.Empty, false, Vector2.zero, 0);
+            }
+
+            // The HUD on a world canvas where one unit is one pixel: the same geometry as on the phone's overlay.
+            var holder = new GameObject("Hud");
+            holder.transform.SetParent(root, false);
+            var hud = new DrillHudKit(holder.transform, kit.Font);
+            var canvas = holder.GetComponentInChildren<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            var rect = (RectTransform)canvas.transform;
+            float s = w / 1080f;
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = new Vector2(1080f, h / s);
+            rect.localScale = Vector3.one * s;
+            rect.position = new Vector3(w / 2f, h / 2f, 0f);
+            var safe = (RectTransform)canvas.transform.Find("SafeArea");
+            safe.anchorMin = new Vector2(0f, 102f / h);
+            safe.anchorMax = new Vector2(1f, 1f - 177f / h);
+            var bg = new GameObject("World").AddComponent<UnityEngine.UI.RawImage>();
+            bg.transform.SetParent(canvas.transform, false);
+            bg.transform.SetAsFirstSibling();
+            bg.rectTransform.sizeDelta = rect.sizeDelta;
+            bg.texture = world;
+
+            DrillHudKit.AnySizeForPreview = true;
+            hud.Show(VNExtinguisher.HudTitle, practice, () => { });
+            hud.SetTimer(118, false);
+            HudSteps steps = HudProgress.Extinguisher(d, practice);
+            hud.SetProgress(steps.Done, steps.Total, steps.Current);
+            hud.SetMeter("fire", VNExtinguisher.MeterFire, d.FireStrength01, HudProgress.FireLevel(d.FireStrength01));
+            hud.SetMeter("powder", VNExtinguisher.MeterPowder, d.Powder01, HudProgress.Level(d.Powder01));
+            Canvas.ForceUpdateCanvases();
+            string hint = !practice ? VNExtinguisher.TestHint(d) : name == "pinhalf" ? VNExtinguisher.PinKeepPulling : name == "gaugeread" ? VNExtinguisher.GaugeAsk : VNExtinguisher.Hint(d, new ExtinguisherTuning());
+            hud.SetHint(hint, HudTone.Info);
+            var leave = HudButton.HoldDown("leave", VNExtinguisher.ActLeave, HudTone.Neutral);
+            if (d.CanPullPin)
+            {
+                var trigger = HudButton.HoldDown("trigger", VNExtinguisher.ActTrigger, HudTone.Neutral);
+                if (name == "pinfallback") hud.SetActions(trigger, HudButton.Tap("pin", VNExtinguisher.ActPullPin, HudTone.Neutral, () => { }), leave, "s");
+                else hud.SetActions(trigger, leave, HudButton.None, "s");
+            }
+            else if (name == "gaugeread") hud.SetActions(HudButton.None, HudButton.Tap("g", VNExtinguisher.ActGaugeGreen, HudTone.Safe, () => { }), HudButton.Tap("r", VNExtinguisher.ActGaugeRed, HudTone.Neutral, () => { }), "s");
+            else hud.SetActions(HudButton.None, leave, HudButton.None, "s");
+            hud.SetParts(parts);
+            if (name == "keypad") hud.ShowKeypad(n => { }, () => { });
+            if (name == "result")
+            {
+                var r = new HudResult { Passed = true, Title = "ĐẠT", Subtitle = VNExtinguisher.ResultOut, Score = 88, Stars = 4, TimeText = "01:12", Extra = VNExtinguisher.PowderUsed(d, new ExtinguisherTuning()) };
+                foreach (ExtinguisherGood g in System.Enum.GetValues(typeof(ExtinguisherGood))) r.Lines.Add(new ActionLine(true, VNExtinguisher.Good(g)));
+                r.Lines.Add(new ActionLine(false, VNExtinguisher.Bad(ExtinguisherMistake.TriggerWithPin)));
+                hud.ShowResult(r, () => { }, () => { }, () => { });
+            }
+            hud.Tick(0.3f);
+            Canvas.ForceUpdateCanvases();
+            hud.SetParts(parts);
+            Canvas.ForceUpdateCanvases();
+            DrillHudKit.AnySizeForPreview = false;
+
+            var uiCam = new GameObject("UiCam").AddComponent<Camera>();
+            uiCam.transform.SetParent(root, false);
+            uiCam.orthographic = true;
+            uiCam.orthographicSize = h / 2f;
+            uiCam.nearClipPlane = 1f;
+            uiCam.farClipPlane = 1000f;
+            uiCam.clearFlags = CameraClearFlags.SolidColor;
+            uiCam.transform.position = new Vector3(w / 2f, h / 2f, -500f);
+            uiCam.targetTexture = big;
+            Texture2D shot = Grab(uiCam, big, w, h);
+            File.WriteAllBytes("Temp/kb1_" + name + ".png", shot.EncodeToPNG());
+
+            uiCam.targetTexture = null;
+            cam.targetTexture = null;
+            big.Release();
+            Object.DestroyImmediate(uiCam.gameObject);
+            Object.DestroyImmediate(holder);
+            Object.DestroyImmediate(world);
+            Object.DestroyImmediate(shot);
+            for (int i = cam.transform.childCount - 1; i >= 0; i--) Object.DestroyImmediate(cam.transform.GetChild(i).gameObject);
+            Object.DestroyImmediate(stage.Root.gameObject);
+        }
+
+        static Texture2D Grab(Camera cam, RenderTexture rt, int w, int h)
+        {
+            cam.Render();
+            RenderTexture.active = rt;
+            var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+            tex.Apply();
+            RenderTexture.active = null;
+            return tex;
+        }
+
+        /// <summary>Outside play mode nothing starts by itself when it becomes active.</summary>
+        static void Advance(ParticleSystem ps, float seconds)
+        {
+            bool started = ps.isPlaying || ps.isPaused;
+            ps.Simulate(seconds, false, !started && (ps.name.Contains("Flame") || ps.name.Contains("Embers") || ps.name == "WhiteSmoke"), false);
+        }
+
+        static void Save(Camera cam, RenderTexture rt, string name)
+        {
+            cam.Render();
+            RenderTexture.active = rt;
+            var tex = new Texture2D(W, H, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, W, H), 0, 0);
+            tex.Apply();
+            RenderTexture.active = null;
+            File.WriteAllBytes("Temp/kb1_" + name + ".png", tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+        }
+    }
+}

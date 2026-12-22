@@ -17,7 +17,7 @@ namespace FireSafety
         public GameObject largeFlamesPrefab;
         [Tooltip("VirtualHand.glb: HandFlat (back of the hand) and HandGrip (fist on a lever).")]
         public GameObject handPrefab;
-        [Tooltip("FireExtinguisher_ABC4.glb: 4 kg ABC powder extinguisher with separate SafetyPin and Lever (Kịch bản 4).")]
+        [Tooltip("FireExtinguisher_ABC4.glb: 4 kg ABC powder extinguisher with separate SafetyPin and Lever (Kịch bản 1).")]
         public GameObject extinguisherModelPrefab;
 
         [Header("Transparent materials (URP Unlit / Particles)")]
@@ -187,7 +187,9 @@ namespace FireSafety
         }
 
         /// <summary>Screen vignette: transparent centre, dark edges.</summary>
-        public static Texture2D Vignette(int size)
+        public static Texture2D Vignette(int size) => Vignette(size, new Color32(20, 20, 24, 255));
+
+        public static Texture2D Vignette(int size, Color32 rgb)
         {
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
             float c = (size - 1) * 0.5f;
@@ -198,7 +200,7 @@ namespace FireSafety
                 {
                     float d = Mathf.Sqrt((x - c) * (x - c) + (y - c) * (y - c)) / c;
                     float a = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.35f, 1.15f, d));
-                    px[y * size + x] = new Color32(20, 20, 24, (byte)(a * 255f));
+                    px[y * size + x] = new Color32(rgb.r, rgb.g, rgb.b, (byte)(a * 255f));
                 }
             }
             tex.SetPixels32(px);

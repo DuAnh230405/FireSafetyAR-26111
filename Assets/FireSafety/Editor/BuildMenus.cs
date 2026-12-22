@@ -73,12 +73,16 @@ namespace FireSafety.EditorTools
             }
 
             Directory.CreateDirectory("Builds");
+            // Append to an Xcode project that is already there: it keeps the signing team chosen in Xcode.
+            BuildOptions options = target == BuildTarget.iOS && BuildPipeline.BuildCanBeAppended(target, output) == CanAppendBuild.Yes
+                ? BuildOptions.AcceptExternalModificationsToPlayer : BuildOptions.None;
+            Debug.Log("[FireSafety] Building " + output + (options == BuildOptions.None ? " (new)" : " (append)"));
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
                 scenes = scenes.ToArray(),
                 locationPathName = output,
                 target = target,
-                options = BuildOptions.None
+                options = options
             });
             if (report.summary.result != BuildResult.Succeeded)
             {

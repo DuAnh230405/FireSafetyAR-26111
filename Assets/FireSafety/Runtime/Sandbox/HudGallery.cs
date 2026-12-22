@@ -4,7 +4,7 @@ using UnityEngine;
 namespace FireSafety
 {
     /// <summary>
-    /// Editor preview of the new HUD on every key screen of Kịch bản 3 and Kịch bản 4, with the same texts, colours and
+    /// Editor preview of the new HUD on every key screen of Kịch bản 1 and Kịch bản 2, with the same texts, colours and
     /// buttons the app uses. Put it on an empty GameObject in a new scene (with a Camera), set the Game view to a portrait
     /// aspect and press Play: the screens change every <see cref="secondsPerScreen"/> seconds (or set <see cref="hold"/>
     /// to stay on <see cref="screen"/>). Nothing here is used by the app itself.

@@ -63,7 +63,7 @@ namespace FireSafety.Tests
             var json = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/FireSafety/Data/scenario_data.json");
             var db = ScenarioDatabase.FromJson(json.text);
             Assert.IsTrue(db.Find("classroom_fire").enabled);
-            Assert.AreEqual(0, db.Find("classroom_fire").quiz.Length, "scenario 1 keeps the shared quiz");
+            Assert.AreEqual(0, db.Find("classroom_fire").quiz.Length, "classroom_fire (scenario 3) keeps the shared quiz");
         }
     }
 }

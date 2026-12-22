@@ -355,6 +355,9 @@ MonoBehaviour:
   smokePrefab: {fileID: 3209782028160185350, guid: 69a31d9f7bf5641978ba13be010d9edf, type: 3}
   exitSignPrefab: {fileID: 3579751332429546530, guid: ed9e4b06f5c5940a98d7baa1313361ca, type: 3}
   extinguisherPrefab: {fileID: 4695814609817532740, guid: cb8c79a44f4df4096adb1ce4395a5232, type: 3}
+  largeFlamesPrefab: {fileID: 0}
+  handPrefab: {fileID: 0}
+  extinguisherModelPrefab: {fileID: 0}
   zoneMaterial: {fileID: 2100000, guid: 671c700c711eb41828ee54225a6d3893, type: 2}
   smokeLayerMaterial: {fileID: 2100000, guid: 78ca273ace3f04bfc8649ab6c33c852a, type: 2}
   fireParticleMaterial: {fileID: 2100000, guid: 04899f3663da84160a2c941209695745, type: 2}

@@ -23,18 +23,53 @@ namespace FireSafety
         AudioClip clickClip;
         AudioClip chimeClip;
         AudioSource hiss;
+        AudioClip doorClip;
+        AudioClip successClip;
+        AudioClip failClip;
+        AudioClip lockedClip;
+        AudioClip tickClip;
+        float hissTarget;
+        float crackleTarget;
+        bool playing;
         float alarmTarget = 0.35f;
 
         void Awake()
         {
             alarm = MakeSource("Alarm", MakeAlarm(), true, 0.35f);
-            crackle = MakeSource("Crackle", MakeCrackle(), true, 0f);
+            crackle = MakeSource("Crackle", Clip("Crackle", DrillSounds.Fire(Rate)), true, 0f);
             coughClip = MakeCough();
             cough = MakeSource("Cough", coughClip, false, 0.8f);
             clickClip = MakeClick();
             chimeClip = MakeChime();
+            doorClip = Clip("Door", DrillSounds.Door(Rate));
+            successClip = Clip("Success", DrillSounds.Notes(Rate, 0.13f, 659f, 784f, 1047f, 1319f));
+            failClip = Clip("Fail", DrillSounds.Notes(Rate, 0.24f, 523f, 392f));
+            lockedClip = Clip("Locked", DrillSounds.Locked(Rate));
+            tickClip = Clip("Tick", DrillSounds.Tick(Rate));
+            PhoneAudio.PlayInSilentMode();
             effects = MakeSource("Effects", null, false, 0.9f);
             hiss = MakeSource("Hiss", MakeHiss(), true, 0f);
+        }
+
+        static AudioClip Clip(string name, float[] data)
+        {
+            var clip = AudioClip.Create(name, data.Length, 1, Rate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        void OnApplicationFocus(bool focus)
+        {
+            if (focus) PhoneAudio.PlayInSilentMode();
+        }
+
+        /// <summary>Volumes glide: a jump from silence to full (or back) is heard as a click.</summary>
+        void Update()
+        {
+            if (!playing) return;
+            float dt = Time.unscaledDeltaTime;
+            hiss.volume = Mathf.MoveTowards(hiss.volume, hissTarget, dt * (hissTarget > hiss.volume ? 7f : 4f));
+            crackle.volume = Mathf.MoveTowards(crackle.volume, crackleTarget, dt * 1.5f);
         }
 
         AudioSource MakeSource(string n, AudioClip clip, bool loop, float volume)
@@ -55,15 +90,18 @@ namespace FireSafety
             alarm.volume = alarmTarget;
             if (withAlarm) alarm.Play();
             else alarm.Stop();
-            crackle.volume = 0f;
+            crackle.volume = crackleTarget = 0f;
             crackle.Play();
-            hiss.volume = 0f;
+            hiss.volume = hissTarget = 0f;
             hiss.Play();
+            playing = true;
+            PhoneAudio.PlayInSilentMode();
             coughTimer = 0f;
         }
 
         public void StopAll()
         {
+            playing = false;
             if (alarm != null) alarm.Stop();
             if (crackle != null) crackle.Stop();
             if (hiss != null) hiss.Stop();
@@ -95,21 +133,56 @@ namespace FireSafety
             if (effects != null) effects.PlayOneShot(chimeClip, 0.7f);
         }
 
-        /// <summary>Extinguisher hiss on while spraying.</summary>
-        public void SetSpray(bool on)
+        /// <summary>The classroom door shuts behind the learner.</summary>
+        public void Door()
         {
-            if (hiss != null) hiss.volume = on ? 0.55f : 0f;
+            if (effects != null) effects.PlayOneShot(doorClip, 1f);
+        }
+
+        /// <summary>Which side the fire is on: -1 left, 1 right (heard with headphones or in landscape stereo).</summary>
+        public void SetFirePan(float pan)
+        {
+            if (crackle != null) crackle.panStereo = Mathf.Clamp(pan, -1f, 1f) * 0.8f;
+        }
+
+        /// <summary>Extinguisher hiss on while spraying; it dies down with the last of the powder.</summary>
+        public void SetSpray(bool on, float powder01 = 1f)
+        {
+            hissTarget = on ? 0.55f * Mathf.Lerp(0.35f, 1f, Mathf.Clamp01(powder01 / 0.15f)) : 0f;
+        }
+
+        /// <summary>The drill is over: a rising tune when passed, two falling notes when not.</summary>
+        public void Result(bool passed)
+        {
+            if (effects != null) effects.PlayOneShot(passed ? successClip : failClip, 0.8f);
+        }
+
+        /// <summary>The lever does not move: the pin is still in.</summary>
+        public void Locked()
+        {
+            if (effects != null) effects.PlayOneShot(lockedClip, 0.9f);
+        }
+
+        /// <summary>Soft tick of a HUD button or keypad digit.</summary>
+        public void TapTick()
+        {
+            if (effects != null) effects.PlayOneShot(tickClip, 0.5f);
         }
 
         /// <summary>Call every drill frame.</summary>
-        public void Tick(float distanceToFire, bool breathingSmoke, float dt)
+        /// <param name="level">Size of the fire: 1 normal, less when it dies down, more for a large one.</param>
+        /// <param name="far">Share of the volume still heard from across the room.</param>
+        public void Tick(float distanceToFire, bool breathingSmoke, float dt, float level = 1f, float far = 0f)
         {
-            if (alarm.isPlaying && !Mathf.Approximately(alarm.volume, alarmTarget))
+            // The bell steps back while spraying, so the hiss and the fire are heard.
+            float bell = hissTarget > 0f ? alarmTarget * 0.5f : alarmTarget;
+            if (alarm.isPlaying && !Mathf.Approximately(alarm.volume, bell))
             {
-                alarm.volume = Mathf.MoveTowards(alarm.volume, alarmTarget, dt * 0.35f);
+                alarm.volume = Mathf.MoveTowards(alarm.volume, bell, dt * 0.35f);
                 if (alarm.volume <= 0.001f && alarmTarget <= 0f) alarm.Stop();
             }
-            crackle.volume = Mathf.Clamp01(1f - (distanceToFire - 0.5f) / 3.5f) * 0.6f;
+            float near = Mathf.Clamp01(1f - (distanceToFire - 0.5f) / 3.5f);
+            crackleTarget = distanceToFire > 50f ? 0f : Mathf.Clamp01(Mathf.Lerp(far, 1f, near) * 0.6f * level);
             if (breathingSmoke)
             {
                 coughTimer -= dt;
@@ -125,18 +198,30 @@ namespace FireSafety
             }
         }
 
+        /// <summary>School fire bell: a hammer hitting a metal gong 14 times a second, with its uneven overtones.</summary>
         static AudioClip MakeAlarm()
         {
-            int half = Mathf.RoundToInt(Rate * 0.4f);
-            var data = new float[half * 2];
-            for (int i = 0; i < data.Length; i++)
+            int n = Rate * 2;
+            var data = new float[n];
+            float[] freq = { 1150f, 1705f, 2480f, 3390f, 4310f };
+            float[] amp = { 0.34f, 0.26f, 0.2f, 0.12f, 0.08f };
+            int gap = n / 28;
+            for (int hit = 0; hit < 28; hit++)
             {
-                float f = i < half ? 880f : 660f;
-                int local = i < half ? i : i - half;
-                float env = Mathf.Clamp01(local / 200f) * Mathf.Clamp01((half - local) / 200f);
-                data[i] = Mathf.Sin(2f * Mathf.PI * f * i / Rate) * 0.5f * env;
+                float loud = hit % 2 == 0 ? 1f : 0.82f;
+                // Each stroke rings over the next ones; writing past the end wraps, so the loop has no seam.
+                for (int i = 0; i < gap * 4; i++)
+                {
+                    float t = i / (float)Rate;
+                    float v = 0f;
+                    for (int p = 0; p < freq.Length; p++) v += amp[p] * Mathf.Sin(2f * Mathf.PI * freq[p] * t) * Mathf.Exp(-t * (7f + 5f * p));
+                    data[(hit * gap + i) % n] += v * loud * Mathf.Clamp01(i / 12f);
+                }
             }
-            var clip = AudioClip.Create("Alarm", data.Length, 1, Rate, false);
+            float peak = 0.001f;
+            for (int i = 0; i < n; i++) peak = Mathf.Max(peak, Mathf.Abs(data[i]));
+            for (int i = 0; i < n; i++) data[i] *= 0.7f / peak;
+            var clip = AudioClip.Create("Alarm", n, 1, Rate, false);
             clip.SetData(data, 0);
             return clip;
         }
@@ -193,24 +278,6 @@ namespace FireSafety
                 prev = white;
             }
             var clip = AudioClip.Create("Hiss", n, 1, Rate, false);
-            clip.SetData(data, 0);
-            return clip;
-        }
-
-        static AudioClip MakeCrackle()
-        {
-            var rng = new System.Random(7);
-            int n = Rate * 2;
-            var data = new float[n];
-            float low = 0f;
-            for (int i = 0; i < n; i++)
-            {
-                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
-                low = Mathf.Lerp(low, white, 0.08f);
-                float pop = rng.NextDouble() < 0.0015 ? (float)(rng.NextDouble() * 0.9) : 0f;
-                data[i] = Mathf.Clamp(low * 0.6f + pop, -1f, 1f);
-            }
-            var clip = AudioClip.Create("Crackle", n, 1, Rate, false);
             clip.SetData(data, 0);
             return clip;
         }
@@ -322,9 +389,19 @@ namespace FireSafety
     /// <summary>One CSV row per drill (UTF-8, invariant culture) in Application.persistentDataPath/drill_log.csv.</summary>
     public static class DrillLog
     {
-        const string Header = "timestamp,scenario,result,reason,seconds,score,stars,hazard_contacts,wrong_actions,min_air,breathed_smoke_s,picked_bag,used_extinguisher,went_door_a,returned_inside,fps_avg,fps_min,quiz_correct,quiz_total";
+        const string Header = "timestamp,scenario,result,reason,seconds,score,stars,hazard_contacts,wrong_actions,min_air,breathed_smoke_s,picked_bag,used_extinguisher,went_door_a,returned_inside,fps_avg,fps_min,quiz_correct,quiz_total,mode,situation,leave_cause,powder_used_s,base_pct,sweep_pct,gauge_misreads,reignite_reaction_s";
 
         public static string FilePath => Path.Combine(Application.persistentDataPath, "drill_log.csv");
+
+        /// <summary>A log written with fewer columns is renamed, so one file never mixes two layouts.</summary>
+        static void KeepOldLog()
+        {
+            if (!File.Exists(FilePath)) return;
+            string first;
+            using (var reader = new StreamReader(FilePath)) first = reader.ReadLine();
+            if (first == Header) return;
+            File.Move(FilePath, FilePath.Replace(".csv", "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture) + ".csv"));
+        }
 
         public static void Append(DrillResult r, string scenarioId, int quizCorrect, int quizTotal)
         {
@@ -350,7 +427,17 @@ namespace FireSafety
                 sb.Append(r.FpsAverage.ToString("0.0", ci)).Append(',');
                 sb.Append(r.FpsMin.ToString("0.0", ci)).Append(',');
                 sb.Append(quizCorrect).Append(',');
-                sb.Append(quizTotal);
+                sb.Append(quizTotal).Append(',');
+                sb.Append(r.Mode).Append(',');
+                sb.Append(r.Situation).Append(',');
+                sb.Append(r.LeaveCause).Append(',');
+                sb.Append(r.PowderUsed.ToString("0.0", ci)).Append(',');
+                sb.Append((r.BaseShare * 100f).ToString("0", ci)).Append(',');
+                sb.Append((r.SweepShare * 100f).ToString("0", ci)).Append(',');
+                sb.Append(r.GaugeMisreads).Append(',');
+                if (r.ReactionSeconds >= 0f) sb.Append(r.ReactionSeconds.ToString("0.0", ci));
+
+                KeepOldLog();
 
                 bool isNew = !File.Exists(FilePath);
                 using (var w = new StreamWriter(FilePath, true, new UTF8Encoding(false)))

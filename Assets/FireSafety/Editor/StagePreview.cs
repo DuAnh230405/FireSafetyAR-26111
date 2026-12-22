@@ -3,12 +3,12 @@ using UnityEngine;
 
 namespace FireSafety.EditorTools
 {
-    /// <summary>Fire Safety > Preview Scenario 1 Layout: builds the stage in the open scene for a 5 m room (S at the origin, Door B along +Z) to check the layout without a phone. Not saved.</summary>
+    /// <summary>Fire Safety > Preview Classroom Fire Layout (scenario 3, classroom_fire): builds the stage in the open scene for a 5 m room (S at the origin, Door B along +Z) to check the layout without a phone. Not saved.</summary>
     public static class StagePreview
     {
-        const string RootName = "[Preview] Scenario 1 (not saved)";
+        const string RootName = "[Preview] Classroom fire (not saved)";
 
-        [MenuItem("Fire Safety/Preview Scenario 1 Layout")]
+        [MenuItem("Fire Safety/Preview Classroom Fire Layout (KB3)")]
         public static void Preview()
         {
             Clear();

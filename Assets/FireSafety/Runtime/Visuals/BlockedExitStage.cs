@@ -213,7 +213,7 @@ namespace FireSafety
             float signWidth;
             if (kit.exitSignPrefab != null)
             {
-                // Same mounting as door B in scenario 1: the prefab holds its sign about 1.6 m above its pivot.
+                // Same mounting as door B in scenario 3 (classroom_fire): the prefab holds its sign about 1.6 m above its pivot.
                 var sign = Object.Instantiate(kit.exitSignPrefab, root);
                 sign.name = "ExitSign";
                 sign.transform.SetPositionAndRotation(door + Vector3.up * 0.62f + inward * 0.08f, facingDoor);

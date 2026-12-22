@@ -3,7 +3,7 @@ namespace FireSafety
     /// <summary>Vietnamese strings of the "only exit blocked" scenario.</summary>
     public static class VNBlockedExit
     {
-        public const string Title = "Kịch bản 3: Lối thoát duy nhất bị chặn";
+        public const string Title = "Kịch bản 2: Lối thoát duy nhất bị chặn";
         public const string SandboxTag = "Bản thử trong Editor (phòng thi ảo)";
 
         // Banner messages.
