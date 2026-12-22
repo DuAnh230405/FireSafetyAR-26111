@@ -4,6 +4,11 @@
 
 ---
 
+## [22/12/2026 - Đợt 2] Chuẩn hoá lại bố cục `README.md`
+- Tổ chức lại toàn bộ `README.md` theo chuẩn tài liệu kỹ thuật: bảng thông số công nghệ, bảng tổng hợp 4 kịch bản, **cây thư mục trực quan (`├──` / `└──`)** giải thích rõ vai trò của 3 assembly (`FireSafety`, `FireSafety.Editor`, `FireSafety.Tests`) cùng các thư mục liên quan, hướng dẫn chạy thử/kiểm thử EditMode, quy trình build Android & iOS, và bảng bản quyền tài nguyên.
+
+---
+
 ## [22/12/2026] Nâng cấp toàn bộ giao diện & trải nghiệm người dùng (UI/UX Overhaul)
 
 Mục tiêu: Đồng bộ thẩm mỹ toàn bộ màn hình theo hệ thống bo góc/bảng màu `HudSprites` + `HudPalette`, ưu tiên **dễ đọc ngoài sáng, dễ thao tác bằng 1 tay trên điện thoại AR và không bao giờ bị tràn/cắt chữ tiếng Việt**.
