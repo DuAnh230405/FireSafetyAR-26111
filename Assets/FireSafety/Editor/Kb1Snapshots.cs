@@ -50,10 +50,11 @@ namespace FireSafety.EditorTools
                 Play(root.transform, kit, cam, rt, FireSituation.SmallFire, "burning", 5.5f, false, 0f);
                 Play(root.transform, kit, cam, rt, FireSituation.SmallFire, "spray", 6f, true, 1.2f);
                 Play(root.transform, kit, cam, rt, FireSituation.LargeFire, "large", 9f, false, 0f);
+                Play(root.transform, kit, cam, rt, FireSituation.LargeFire, "left", 9f, false, 0f);
                 Play(root.transform, kit, cam, rt, FireSituation.Reignition, "embers", 6f, true, 3.6f);
                 Play(root.transform, kit, cam, rt, FireSituation.SmallFire, "out", 6f, true, 5f);
 
-                foreach (var f in new[] { "gaugestep", "gaugeread", "pin", "pinhalf", "pinfallback", "pintest", "keypad", "result" }) CloseUp(root.transform, kit, cam, f);
+                foreach (var f in new[] { "gaugestep", "gaugeread", "pin", "pinhalf", "pinfallback", "pintest", "pinfront", "pinleft", "pinup", "keypad", "result", "way1", "way2", "way3", "waytest", "take1", "take2", "take3", "sign1", "sign2", "search1", "search2", "bell" }) CloseUp(root.transform, kit, cam, f);
                 cam.targetTexture = rt;
 
                 var ui = new DrillScreens(root.transform, kit.Font);
@@ -109,6 +110,16 @@ namespace FireSafety.EditorTools
             }
             for (; t < wait; t += dt) d.Tick(dt, at, 1.4f, aim);
             stage.SkipPinForPreview();
+            if (name == "left")
+            {
+                // Out of the door, then the same view: the fire has to be still there.
+                for (float u = 0f; u < 3f; u += dt)
+                {
+                    d.Tick(dt, layout.Door, 1.4f, aim);
+                    if (d.Holding == ExtinguisherAction.None && d.CanLeave) d.StartHold(ExtinguisherAction.LeaveRoom);
+                }
+                Debug.Assert(d.LeftRoom, "left the room");
+            }
             d.SetTrigger(spray);
             for (float u = 0f; u < Mathf.Max(0.5f, spraySeconds); u += dt)
             {
@@ -136,25 +147,64 @@ namespace FireSafety.EditorTools
         {
             const int w = 1179, h = 2556;
             const float dt = 1f / 30f;
-            bool practice = name != "pintest";
+            bool practice = name != "pintest" && name != "waytest";
             var layout = new ExtinguisherLayout { Door = new FloorPoint(0f, 0f), Fire = new FloorPoint(0f, 4f), Extinguisher = new FloorPoint(0.5f, 0.3f) };
             var at = new FloorPoint(0f, 0.2f);
-            var d = new ExtinguisherDrill(new DrillTuning(), new ExtinguisherTuning(), layout, at, 1.4f, FireSituation.SmallFire);
+            bool bell = name.StartsWith("bell");
+            var d = new ExtinguisherDrill(new DrillTuning(), new ExtinguisherTuning(), layout, at, 1.4f, bell ? FireSituation.LargeFire : FireSituation.SmallFire);
             var stage = SmallFireStage.Build(root, kit, new Vector3(0f, 0f, 4f), new Vector3(0.5f, 0f, 0f), Vector3.forward, FireSituation.SmallFire);
             var aim = AimDirection.Towards(at, 1.4f, layout.Fire, 0.15f);
             cam.transform.position = new Vector3(0f, 1.4f, 0.2f);
             cam.transform.rotation = Quaternion.LookRotation(new Vector3(aim.X, aim.Y, aim.Z));
-            for (float t = 0f; t < 6f; t += dt) d.Tick(dt, at, 1.4f, aim);
-            d.RaiseAlarm();
-            d.StartHold(ExtinguisherAction.PickUp);
-            for (float t = 0f; t < 1.2f; t += dt) d.Tick(dt, at, 1.4f, aim);
-            if (!name.StartsWith("gauge")) d.CheckGauge(true);
+            bool search = name == "search1";
+            if (search) d.FireSeen = false;
+            for (float t = 0f; t < (name.StartsWith("search") ? 3.4f : 6f); t += dt) d.Tick(dt, at, 1.4f, aim);
+            if (!name.StartsWith("search")) d.RaiseAlarm();
+            bool way = name.StartsWith("way");
+            if (bell)
+            {
+                cam.transform.position = new Vector3(0.45f, 1.4f, 1.5f);
+                cam.transform.rotation = Quaternion.Euler(24f, 172f, 0f);
+                if (name == "bellrung") d.RingBell();
+            }
+            bool sign = bell || name.StartsWith("sign") || name.StartsWith("search");
+            if (search) cam.transform.rotation = Quaternion.Euler(12f, -75f, 0f);
+            if ((!way && !sign) || name == "way2")
+            {
+                d.StartHold(ExtinguisherAction.PickUp);
+                for (float t = 0f; t < 1.2f; t += dt) d.Tick(dt, at, 1.4f, aim);
+                if (!name.StartsWith("gauge") && !name.StartsWith("take")) d.CheckGauge(true);
+            }
+            Vector3 wayTo = name == "way1" ? new Vector3(0.5f, 0f, 0.3f) : name == "way2" ? new Vector3(0f, 0f, 4f) : Vector3.zero;
+            if (way)
+            {
+                // From the far side of the room for the door and the extinguisher, from the door for the fire.
+                bool back = name != "way2";
+                cam.transform.position = new Vector3(0.2f, 1.4f, back ? 3.2f : 0.2f);
+                cam.transform.rotation = Quaternion.Euler(28f, back ? 175f : 5f, 0f);
+                if (name == "way2") { d.PullPin(); }
+            }
             stage.ZoomGauge = name == "gaugeread";
+            float take = name == "take1" ? 0.25f : name == "take2" ? 0.6f : name == "take3" ? 0.9f : 10f;
+            if (take < 5f)
+            {
+                cam.transform.position = new Vector3(0.45f, 1.4f, 0.85f);
+                cam.transform.rotation = Quaternion.Euler(48f, 180f, 0f);
+            }
+            if (name.StartsWith("pin") && name != "pinfront") stage.ViewYaw = name == "pinleft" ? -60f : name == "pinup" ? 25f : 50f;
+            if (name == "pinup") stage.ViewPitch = 40f;
             stage.PinPull01 = name == "pinhalf" ? 0.6f : 0f;
 
             var big = new RenderTexture(w, h, 24);
             cam.targetTexture = big;
-            for (int i = 0; i < 60; i++) stage.Sync(d, cam, i * dt);
+            for (int i = 0; i < 60; i++)
+            {
+                stage.TakeTime = take;
+                stage.Sync(d, cam, i * dt);
+            }
+            if (name == "way2") { stage.SkipPinForPreview(); stage.Sync(d, cam, 2f); }
+            if (way) stage.SetPath(name != "waytest", cam.transform.position, wayTo, name == "way2" ? 1.5f : 0.35f, name != "way2",
+                name == "way1" ? new Color(0.35f, 0.7f, 1f) : name == "way2" ? new Color(1f, 0.6f, 0.15f) : new Color(0.3f, 1f, 0.45f), 0.3f);
             Texture2D world = Grab(cam, big, w, h);
 
             var parts = new System.Collections.Generic.List<HudPart>();
@@ -163,11 +213,18 @@ namespace FireSafety.EditorTools
                 if (stage.TryPartScreen(cam, p, out Vector2 at2)) parts.Add(new HudPart { Id = id, Label = label, Screen = at2, Active = active, Arrow = arrow, Side = side });
             }
             Vector2 travel = Vector2.zero;
-            if (name == "pin" || name == "pinfallback") stage.TryPinScreenTravel(cam, out travel);
-            if (name == "gaugestep") Add(SmallFireStage.Part.Gauge, "gauge", VNExtinguisher.PartGauge, true, Vector2.zero, -1);
-            if (name != "gaugeread")
+            if (name == "pin" || name == "pinfallback" || name == "pinleft" || name == "pinup") stage.TryPinScreenTravel(cam, out travel);
+            if (name == "pinfront") travel = Vector2.right;
+            if (name == "waytest")
             {
-                Add(SmallFireStage.Part.Pin, "pin", practice && d.CanPullPin ? VNExtinguisher.PartPinPull : string.Empty, practice && d.CanPullPin, travel, d.CanPullPin ? 2 : 0);
+                Vector3 p = cam.WorldToScreenPoint(new Vector3(0f, 1.4f, 0f));
+                parts.Add(new HudPart { Id = "a", Label = "Cửa chính · 3,2 m", Screen = p, Side = 2, LabelLift = 85f });
+                parts.Add(new HudPart { Id = "b", Label = "Bình chữa cháy · 2,9 m", Screen = new Vector2(w * 0.24f, h * 0.46f), Active = true, Arrow = Vector2.left, Side = 2, LabelLift = 85f });
+            }
+            if (name == "gaugestep") Add(SmallFireStage.Part.Gauge, "gauge", VNExtinguisher.PartGauge, true, Vector2.zero, -1);
+            if (name != "gaugeread" && !way && !name.StartsWith("take"))
+            {
+                Add(SmallFireStage.Part.Pin, "pin", practice && d.CanPullPin ? (stage.PinSideOn ? VNExtinguisher.PartPinPull : VNExtinguisher.PartPinTurn) : string.Empty, practice && d.CanPullPin, travel, d.CanPullPin ? 2 : 0);
                 Add(SmallFireStage.Part.Lever, "lever", string.Empty, false, Vector2.zero, 0);
             }
 
@@ -196,11 +253,11 @@ namespace FireSafety.EditorTools
             hud.Show(VNExtinguisher.HudTitle, practice, () => { });
             hud.SetTimer(118, false);
             HudSteps steps = HudProgress.Extinguisher(d, practice);
-            hud.SetProgress(steps.Done, steps.Total, steps.Current);
+            hud.SetProgress(steps.Done, steps.Total, d.Searching ? VNExtinguisher.StepSearch : steps.Current);
             hud.SetMeter("fire", VNExtinguisher.MeterFire, d.FireStrength01, HudProgress.FireLevel(d.FireStrength01));
             hud.SetMeter("powder", VNExtinguisher.MeterPowder, d.Powder01, HudProgress.Level(d.Powder01));
             Canvas.ForceUpdateCanvases();
-            string hint = !practice ? VNExtinguisher.TestHint(d) : name == "pinhalf" ? VNExtinguisher.PinKeepPulling : name == "gaugeread" ? VNExtinguisher.GaugeAsk : VNExtinguisher.Hint(d, new ExtinguisherTuning());
+            string hint = !practice ? VNExtinguisher.TestHint(d) : name == "pinhalf" ? VNExtinguisher.PinKeepPulling : name == "pinfront" ? VNExtinguisher.PinTurnHint : name == "gaugeread" ? VNExtinguisher.GaugeAsk : VNExtinguisher.Hint(d, new ExtinguisherTuning());
             hud.SetHint(hint, HudTone.Info);
             var leave = HudButton.HoldDown("leave", VNExtinguisher.ActLeave, HudTone.Neutral);
             if (d.CanPullPin)
@@ -212,6 +269,11 @@ namespace FireSafety.EditorTools
             else if (name == "gaugeread") hud.SetActions(HudButton.None, HudButton.Tap("g", VNExtinguisher.ActGaugeGreen, HudTone.Safe, () => { }), HudButton.Tap("r", VNExtinguisher.ActGaugeRed, HudTone.Neutral, () => { }), "s");
             else hud.SetActions(HudButton.None, leave, HudButton.None, "s");
             hud.SetParts(parts);
+            if (way && name != "waytest") hud.SetGuide(true, name == "way1" ? -8f : name == "way2" ? 8f : 4f, name == "way1" ? "Bình chữa cháy · 2,9 m" : name == "way2" ? "Đám cháy · 3,8 m" : "Cửa chính · 3,2 m", false);
+            if (search) hud.SetGuide(true, 75f, VNExtinguisher.SearchSmoke, false);
+            if (name.StartsWith("search")) hud.SetActions(d.CanRaiseAlarm ? HudButton.Tap("alarm", VNExtinguisher.ActAlarm, HudTone.Warn, () => { }) : HudButton.None, HudButton.None, HudButton.None, "x");
+            else if (name == "bell") hud.SetActions(HudButton.Tap("bell", VNExtinguisher.HudBell, HudTone.Warn, () => { }), HudButton.None, HudButton.None, "x");
+            else if (sign && !bell) hud.ShowSign(VNExtinguisher.SignTitle, VNExtinguisher.Sign(name == "sign1" ? FireSign.Smell : FireSign.Clearing), 3.5f);
             if (name == "keypad") hud.ShowKeypad(n => { }, () => { });
             if (name == "result")
             {

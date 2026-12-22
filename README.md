@@ -8,7 +8,7 @@
 | **Thành viên** | Trần Đức Anh (`20231557`) · Đoàn Văn Phú (`20231621`) |
 | **Engine & Đồ hoạ** | Unity `6000.6.7f1` · Universal Render Pipeline (URP) |
 | **Nền tảng AR** | AR Foundation `6.6.2` · Google ARCore (Android API 24+) · Apple ARKit (iOS 15+) |
-| **Input & Kiểm thử** | Unity Input System mới · NUnit EditMode Tests (`76/76` tests) |
+| **Input & Kiểm thử** | Unity Input System mới · NUnit EditMode Tests (`83/83` tests) |
 
 ---
 
@@ -27,9 +27,9 @@ Người hướng dẫn quét sàn rồi chạm 3 điểm: ngưỡng cửa chín
 | Tình huống | Dấu hiệu | Xử lý đúng |
 |---|---|---|
 | Lửa nhỏ | Lửa vừa miệng thùng, kim ở vạch xanh | Dập theo PASS, theo dõi 5 giây, báo bảo vệ |
-| Cháy lại | Lửa tắt nhưng còn khói đen, sau 4 giây bùng lại | Giữ bình, phun lại |
-| Bình lỗi áp | Kim ở vạch đỏ | Rời phòng, đóng cửa, gọi 114 |
-| Lửa lớn | Lửa cao, lan sang bên | Không lấy bình, rời phòng ngay, gọi 114 |
+| Cháy lại | Lửa tắt nhưng còn khói đen, để quá 6 giây thì bùng lại | Giữ bình, phun thêm vào tàn |
+| Bình lỗi áp | Kim ở vạch đỏ | Bấm chuông, rời phòng, đóng cửa, gọi 114 |
+| Lửa lớn | Lửa cao, lan sang bên | Không lấy bình, bấm chuông, rời phòng ngay, gọi 114 |
 
 - **Luyện tập:** tự chọn tình huống, có gợi ý từng bước. **Kiểm tra:** tình huống ngẫu nhiên, không gợi ý.
 - **Bình bột có 12 giây.** Phun vào gốc lửa và quét qua lại thì khoảng 3 giây là tắt; phun lên ngọn lửa thì hết bột trước.
@@ -67,7 +67,7 @@ FireSafetyAR-26111/
 │   │   │   ├── BuildMenus.cs               # Menu cấu hình & xuất bản nhanh cho Android (APK) và iOS (Xcode)
 │   │   │   ├── Kb1Snapshots.cs             # Menu Fire Safety > Snapshots of Scenario 1: chụp thử các màn hình KB1
 │   │   │   └── StagePreview.cs             # Xem trước & kết xuất bố cục kịch bản ngay trong Editor
-│   │   └── Tests/EditMode/                 # [Assembly: FireSafety.Tests] 76 bài kiểm thử đơn vị (NUnit)
+│   │   └── Tests/EditMode/                 # [Assembly: FireSafety.Tests] 83 bài kiểm thử đơn vị (NUnit)
 │   │
 │   ├── Prefabs/                            # Prefab hiệu ứng hạt lửa, khói, bình chữa cháy và biển EXIT
 │   ├── Plugins/iOS/                        # Plugin Objective-C++ gọi UIImpactFeedbackGenerator trên iPhone
@@ -100,7 +100,7 @@ FireSafetyAR-26111/
 3. Dùng chuột & bàn phím (`WASD` di chuyển, giữ chuột phải xoay góc nhìn, `C` cúi người) để kiểm tra toàn bộ luồng kịch bản.
 
 ### Chạy kiểm thử tự động (EditMode Tests)
-- Trong Unity Editor, mở **`Window > General > Test Runner > EditMode > Run All`** (76/76 bài kiểm thử logic, công thức điểm, khí thở, PASS và dữ liệu JSON).
+- Trong Unity Editor, mở **`Window > General > Test Runner > EditMode > Run All`** (83/83 bài kiểm thử logic, công thức điểm, khí thở, PASS và dữ liệu JSON).
 
 ---
 

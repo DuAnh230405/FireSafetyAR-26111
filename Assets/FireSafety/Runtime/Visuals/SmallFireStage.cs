@@ -51,9 +51,8 @@ namespace FireSafety
         // Close-up: the valve (gauge, pin, lever) sits at this point in front of the camera and the bottle turns around it.
         static readonly Vector3 InspectPivot = new Vector3(0f, -0.04f, 0.56f);
         // Closer while the learner pulls the pin or reads the needle.
-        static readonly Vector3 PinPivot = new Vector3(-0.02f, -0.03f, 0.4f);
+        static readonly Vector3 PinPivot = new Vector3(0f, -0.03f, 0.4f);
         static readonly Vector3 GaugePivot = new Vector3(0f, -0.03f, 0.36f);
-        const float PinYaw = 130f;      // front turned half to the right: the ring shows as a ring and comes out sideways
         static readonly Vector3 ValveOffset = new Vector3(0f, 0.45f, 0f);
         float inspectTime;
 
@@ -87,6 +86,7 @@ namespace FireSafety
             root.SetParent(parent, false);
             s.Root = root;
             s.powderMaterial = kit.SmokeParticles;
+            s.BuildPath(kit);
             inward.y = 0f;
             inward = inward.sqrMagnitude > 0.0001f ? inward.normalized : Vector3.forward;
 
@@ -147,6 +147,8 @@ namespace FireSafety
             Quaternion facingRoom = Quaternion.LookRotation(inward, Vector3.up);
             s.wallExtinguisher = SpawnExtinguisher(kit, root, extinguisher, facingRoom);
             if (s.redGauge) ShowRedGauge(FindDeep(s.wallExtinguisher.transform, "GaugeFace"));
+            s.wallRest = s.wallExtinguisher.transform.localPosition;
+            s.wallTurn = s.wallExtinguisher.transform.localRotation;
             s.spot = Props.Marker(root, "ExtinguisherSpot", extinguisher, new Color(1f, 0.85f, 0.1f), kit);
             return s;
         }
@@ -182,8 +184,8 @@ namespace FireSafety
         /// <summary>Per frame: fire size, smoke, held extinguisher and powder.</summary>
         public void Sync(ExtinguisherDrill d, Camera cam, float time)
         {
-            bool inRoom = !d.LeftRoom;      // outside, behind the closed door, the fire is no longer seen
-            bool burning = d.FlamesShown && !d.FireOut && inRoom;
+            // Leaving does not put a fire out: it goes on burning behind the learner.
+            bool burning = d.FlamesShown && !d.FireOut;
             if (flamesRoot.activeSelf != burning) flamesRoot.SetActive(burning);
             if (burning)
             {
@@ -205,13 +207,13 @@ namespace FireSafety
             }
             if (ember != null)
             {
-                float glow = !inRoom ? 0f : burning ? 1f : d.EmbersLeft || !d.FlamesShown ? 0.65f + 0.35f * Mathf.Sin(time * 5f) : 0f;
+                float glow = burning ? 1f : d.EmbersLeft || !d.FlamesShown ? 0.65f + 0.35f * Mathf.Sin(time * 5f) : 0f;
                 MaterialUtil.SetColor(ember.sharedMaterial, Color.Lerp(new Color(0.05f, 0.05f, 0.05f), new Color(1f, 0.32f, 0.05f), glow));
             }
             if (smoulder != null)
             {
                 // Dark smoke after the flames are gone is the sign that it can burn again.
-                bool smoking = inRoom && (!d.FireOut || d.EmbersLeft);
+                bool smoking = d.FireOut ? d.EmbersLeft : !d.SmellOnly;
                 if (smoulder.activeSelf != smoking) smoulder.SetActive(smoking);
             }
             bool white = d.FireOut && !d.EmbersLeft;
@@ -226,28 +228,33 @@ namespace FireSafety
                 spreadFire.transform.localScale = Vector3.one * (d.Situation == FireSituation.LargeFire ? LargeFireScale * 0.8f : 1.8f);
             }
 
-            if (spreadFire != null && spreadFire.activeSelf != inRoom) spreadFire.SetActive(inRoom);
-
             if (d.HoldsUsableExtinguisher) EnsureHeld(cam);
-            else if (d.PickedUp && held == null && wallExtinguisher != null) wallExtinguisher.SetActive(false);
+            SyncGrip(d);
             if (held != null)
             {
                 // Put down when it is of no use (red gauge, fire too large).
                 bool show = d.HoldsUsableExtinguisher && !d.Finished;
-                if (held.gameObject.activeSelf != show) held.gameObject.SetActive(show);
+                if (show) putDown = 0f;
+                else putDown += Time.deltaTime;
+                bool visible = show || putDown < PutDownSeconds;
+                if (held.gameObject.activeSelf != visible) held.gameObject.SetActive(visible);
+                TakeTime += Time.deltaTime;
+                bool taking = TakeTime < TakeSeconds;
                 // Close to the camera and centred while the learner reads the gauge (front towards the view)
                 // and pulls the pin (front turned to the right, so the pin comes out sideways), low on the screen otherwise.
                 bool inspect = IsCloseUp(d) || (d.PinPulled && !pinGone && d.Phase != ExtinguisherPhase.MustLeave);
-                inspectTime = inspect ? inspectTime + Time.deltaTime : 0f;
+                inspectTime = inspect && !taking ? inspectTime + Time.deltaTime : 0f;
                 Vector3 target;
                 Quaternion turn;
                 if (inspect)
                 {
                     // Gauge step: front (gauge) towards the view. Pin step: front turned to the right, so the pin comes out sideways.
                     // The learner's drag adds yaw and pitch around the valve.
-                    float baseYaw = d.CanCheckGauge ? 180f : PinYaw;
-                    Vector3 pivot = !d.CanCheckGauge ? PinPivot : ZoomGauge ? GaugePivot : InspectPivot;
-                    turn = Quaternion.Euler(ViewPitch, baseYaw + ViewYaw, 0f);
+                    // The surface follows the finger: right turns the front to the right, up turns it up (about the view's own axes).
+                    turn = Quaternion.AngleAxis(ViewPitch, Vector3.right) * Quaternion.Euler(0f, 180f - ViewYaw, 0f);
+                    // Pin step: the bottle moves aside from the way out of the pin, so there is room to pull on either side.
+                    Vector3 pivot = d.CanCheckGauge ? (ZoomGauge ? GaugePivot : InspectPivot)
+                        : PinPivot + Vector3.left * (0.055f * (turn * Vector3.forward).x);
                     target = pivot - turn * ValveOffset;
                 }
                 else
@@ -255,8 +262,20 @@ namespace FireSafety
                     turn = Quaternion.Euler(0f, 160f, 0f);
                     target = new Vector3(-0.05f, -0.66f, 0.55f);
                 }
-                held.localPosition = Vector3.Lerp(held.localPosition, target, 0.25f);
-                held.localRotation = Quaternion.Slerp(held.localRotation, turn, 0.25f);
+                if (!show)
+                {
+                    // Set down again: it sinks out of the view.
+                    held.localPosition += Vector3.down * (2.2f * Time.deltaTime);
+                }
+                else if (taking)
+                {
+                    MoveToHand(cam.transform, target, turn);
+                }
+                else
+                {
+                    held.localPosition = Vector3.Lerp(held.localPosition, target, 0.25f);
+                    held.localRotation = Quaternion.Slerp(held.localRotation, turn, 0.25f);
+                }
                 SyncPin(d);
                 if (heldLever != null)
                 {
@@ -284,6 +303,54 @@ namespace FireSafety
             }
         }
 
+        /// <summary>Seconds since the extinguisher was taken. Settable so that the editor snapshots can show any moment.</summary>
+        public float TakeTime { get; set; }
+        const float TakeSeconds = 1.2f;
+        const float PutDownSeconds = 0.6f;
+        float putDown;
+        Vector3 wallRest;
+        Quaternion wallTurn;
+        float grip;
+
+        /// <summary>While the learner holds a finger on it, the bottle on its spot is gripped: it tilts and lifts a little, and settles back if let go.</summary>
+        void SyncGrip(ExtinguisherDrill d)
+        {
+            if (wallExtinguisher == null || held != null) return;
+            float wanted = d.Holding == ExtinguisherAction.PickUp ? d.HoldProgress : 0f;
+            grip = Mathf.MoveTowards(grip, wanted, 3f * Time.deltaTime);
+            var t = wallExtinguisher.transform;
+            t.localPosition = wallRest + Vector3.up * (0.06f * grip);
+            t.localRotation = wallTurn * Quaternion.Euler(-5f * grip, 0f, 4f * Mathf.Sin(grip * 9f) * grip);
+        }
+
+        /// <summary>
+        /// From its spot in the room to the learner's hands: straight up first, then towards the view while it turns.
+        /// The start stays fixed in the room, so moving the phone meanwhile does not drag the bottle along.
+        /// </summary>
+        void MoveToHand(Transform cam, Vector3 target, Quaternion turn)
+        {
+            float t = Mathf.Clamp01(TakeTime / TakeSeconds);
+            Transform from = wallExtinguisher.transform;
+            Vector3 start = cam.InverseTransformPoint(from.position);
+            Vector3 lifted = cam.InverseTransformPoint(from.position + Vector3.up * 0.4f);
+            Quaternion startTurn = Quaternion.Inverse(cam.rotation) * from.rotation;
+            float k = Mathf.SmoothStep(0f, 1f, t);
+            float u = 1f - k;
+            held.localPosition = u * u * start + 2f * u * k * lifted + k * k * target;
+            // Its weight swings it a little on the way.
+            Quaternion swing = Quaternion.Euler(0f, 0f, 9f * Mathf.Sin(t * Mathf.PI * 2f) * (1f - t));
+            held.localRotation = Quaternion.Slerp(startTurn, turn, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - 0.2f) / 0.8f))) * swing;
+        }
+
+        /// <summary>The camera points at the extinguisher on its spot: its middle is well inside the picture. Easier to keep than to get, so it does not flicker.</summary>
+        public bool FacesExtinguisher(Camera cam, bool before)
+        {
+            if (!TryWallScreen(cam, out Vector2 c, out _)) return false;
+            float slack = before ? 0.08f : 0f;
+            float x = c.x / Mathf.Max(1f, cam.pixelWidth), y = c.y / Mathf.Max(1f, cam.pixelHeight);
+            return x > 0.18f - slack && x < 0.82f + slack && y > 0.14f - slack && y < 0.84f + slack;
+        }
+
         void EnsureHeld(Camera cam)
         {
             if (held != null || wallExtinguisher == null) return;
@@ -295,8 +362,9 @@ namespace FireSafety
             copy.name = "HeldExtinguisher";
             foreach (var c in copy.GetComponentsInChildren<Collider>(true)) Object.Destroy(c);
             held = copy.transform;
-            held.localPosition = new Vector3(0f, -0.9f, 0.6f);
-            held.localRotation = Quaternion.Euler(0f, -20f, 0f);
+            // It starts exactly where it stood; MoveToHand brings it up.
+            TakeTime = 0f;
+            held.SetPositionAndRotation(wallExtinguisher.transform.position, wallExtinguisher.transform.rotation);
             held.localScale = Vector3.one;
             heldPin = FindDeep(held, "SafetyPin");
             heldLever = FindDeep(held, "Lever");
@@ -348,6 +416,94 @@ namespace FireSafety
                 if (t != null) modelHose.Add(t.gameObject);
             }
             SetNozzleShown(false);
+        }
+
+        // Way finding: arrows running along the floor towards the target, and a ring with a bobbing gem over it.
+        const int PathArrows = 9;
+        const float PathSpacing = 0.45f;
+        Transform path;
+        Transform pathRing;
+        Transform pathGem;
+        readonly List<Transform> pathArrows = new List<Transform>();
+        Material pathMaterial;
+        Material pathRingMaterial;
+        Material pathGemMaterial;
+
+        void BuildPath(DrillVisualKit kit)
+        {
+            path = new GameObject("GuidePath").transform;
+            path.SetParent(Root, false);
+            pathMaterial = MaterialUtil.CreateTransparentUnlit();
+            pathRingMaterial = kit.MakeZone(Color.white);
+            pathGemMaterial = MaterialUtil.CreateTransparentUnlit();
+            Mesh chevron = ChevronMesh();
+            for (int i = 0; i < PathArrows; i++)
+            {
+                var go = new GameObject("PathArrow");
+                go.transform.SetParent(path, false);
+                go.AddComponent<MeshFilter>().sharedMesh = chevron;
+                var r = go.AddComponent<MeshRenderer>();
+                r.sharedMaterial = pathMaterial;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.receiveShadows = false;
+                pathArrows.Add(go.transform);
+            }
+            pathRing = Shapes.FloorDisc(path, "Ring", pathRingMaterial, 0.015f).transform;
+            pathRing.localScale = new Vector3(0.6f, 0.6f, 1f);
+            pathGem = Shapes.Primitive(PrimitiveType.Cube, path, "Gem", Vector3.zero, Quaternion.identity, Vector3.one * 0.09f, pathGemMaterial).transform;
+            path.gameObject.SetActive(false);
+        }
+
+        /// <summary>A flat V on the floor pointing along +Z, 28 cm wide, seen from both sides.</summary>
+        static Mesh ChevronMesh()
+        {
+            const float w = 0.14f, back = -0.09f, tip = 0.05f, thick = 0.075f;
+            var mesh = new Mesh { name = "Chevron" };
+            mesh.vertices = new[]
+            {
+                new Vector3(-w, 0f, back), new Vector3(-w, 0f, back + thick), new Vector3(0f, 0f, tip + thick),
+                new Vector3(0f, 0f, tip), new Vector3(w, 0f, back + thick), new Vector3(w, 0f, back)
+            };
+            mesh.uv = new[] { Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.one * 0.5f };
+            mesh.triangles = new[] { 0, 1, 2, 0, 2, 3, 3, 2, 4, 3, 4, 5, 2, 1, 0, 3, 2, 0, 4, 2, 3, 5, 4, 3 };
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        /// <summary>
+        /// Arrows on the floor from the learner's feet to <paramref name="target"/>, stopping <paramref name="stopShort"/> metres before it.
+        /// The ring and gem stand on the target unless the target is the fire itself.
+        /// </summary>
+        public void SetPath(bool visible, Vector3 phone, Vector3 target, float stopShort, bool beacon, Color color, float time)
+        {
+            if (path == null) return;
+            Vector3 from = new Vector3(phone.x, target.y, phone.z);
+            Vector3 way = target - from;
+            float length = way.magnitude;
+            const float start = 0.7f;
+            visible &= length > start + 0.3f;
+            if (path.gameObject.activeSelf != visible) path.gameObject.SetActive(visible);
+            if (!visible) return;
+            way /= length;
+            Quaternion turn = Quaternion.LookRotation(way, Vector3.up);
+            float slide = Mathf.Repeat(time * 0.5f, PathSpacing);
+            for (int i = 0; i < pathArrows.Count; i++)
+            {
+                float at = start + slide + i * PathSpacing;
+                bool on = at < length - stopShort;
+                if (pathArrows[i].gameObject.activeSelf != on) pathArrows[i].gameObject.SetActive(on);
+                if (on) pathArrows[i].SetPositionAndRotation(from + way * at + Vector3.up * 0.02f, turn);
+            }
+            MaterialUtil.SetColor(pathMaterial, new Color(color.r, color.g, color.b, 0.85f));
+            if (pathRing.gameObject.activeSelf != beacon) pathRing.gameObject.SetActive(beacon);
+            if (pathGem.gameObject.activeSelf != beacon) pathGem.gameObject.SetActive(beacon);
+            if (!beacon) return;
+            pathRing.position = target + Vector3.up * 0.015f;
+            pathGem.position = target + Vector3.up * (1f + 0.06f * Mathf.Sin(time * 3f));
+            pathGem.rotation = Quaternion.Euler(45f, time * 90f, 45f);
+            MaterialUtil.SetColor(pathRingMaterial, new Color(color.r, color.g, color.b, 0.7f));
+            MaterialUtil.SetColor(pathGemMaterial, new Color(color.r, color.g, color.b, 0.85f));
         }
 
         const float LargeFireScale = 2.8f;
@@ -515,6 +671,20 @@ namespace FireSafety
             return true;
         }
 
+        /// <summary>
+        /// The pin is seen from the side, at least 30 degrees off the line of sight. Pointing straight at the learner (or away) it has
+        /// no way out across the screen, so the bottle has to be turned first.
+        /// </summary>
+        public bool PinSideOn
+        {
+            get
+            {
+                if (held == null) return false;
+                Vector3 way = held.localRotation * Vector3.forward;
+                return way.x * way.x + way.y * way.y >= 0.25f;
+            }
+        }
+
         /// <summary>Screen vector (pixels) the pin travels from fully in to fully out, for turning a finger drag into pull.</summary>
         public bool TryPinScreenTravel(Camera cam, out Vector2 travel)
         {
@@ -623,6 +793,7 @@ namespace FireSafety
         public void SkipPinForPreview()
         {
             pinGone = true;
+            TakeTime = 10f;
             burnTime = 4f;
         }
 #endif

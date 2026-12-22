@@ -42,9 +42,6 @@ namespace FireSafety
         float fireSprayHaptic;
         float fireHeat;
         float fireHaze;
-        int fireGuideTenths = -1;
-        string fireGuideName;
-        string fireGuideLabel = string.Empty;
         float fireHeatHaptic;
         float fireOutTimer;       // the report button waits, so a finger still squeezing does not press it
         // Hands-on extinguisher: tap the gauge, drag the pin out, then the trigger only after the finger is lifted.
@@ -54,6 +51,9 @@ namespace FireSafety
         float firePinPull;
         float firePinBase;        // pull already reached when this swipe began: short swipes add up
         float firePinSwipeMax;
+        bool firePinSideOn;
+        Vector2 firePinOut;       // the way out of the pin on the screen when this swipe began
+        bool firePinTold;         // this touch has already been told what is wrong with it
         bool firePressed;         // press tracking of our own: a pull may begin on the locked trigger button
         Vector2 firePressStart;
         float firePressTime;
@@ -70,6 +70,7 @@ namespace FireSafety
         int fireCloseUpStep;      // 0 none, 1 gauge, 2 pin: the view resets when it changes
         readonly System.Collections.Generic.List<HudPart> fireParts = new System.Collections.Generic.List<HudPart>();
         const float FireFallbackSeconds = 6f;
+        const float PinFallbackSeconds = 15f;   // time to work out the real way first
 
         // Practice shows every hint; the test picks a situation at random and shows none.
         bool firePractice = true;
@@ -325,11 +326,13 @@ namespace FireSafety
             ApplyEmission();
 
             Vector3 cam = arCamera.transform.position;
-            fireDrill = new ExtinguisherDrill(T, FireRules, fireLayout, new FloorPoint(cam.x, cam.z), cam.y - fireFloorY, fireSituation);
+            fireDrill = new ExtinguisherDrill(T, FireRules, fireLayout, new FloorPoint(cam.x, cam.z), cam.y - fireFloorY, fireSituation) { FireSeen = false };
+            fireSeenTime = 0f;
             fireDrill.Changed += OnFireEvent;
             fireActionKey = null;
             fireHint = string.Empty;
             fireHintTimer = 0f;
+            fireSign = FireSign.None;
 
             phase = DrillPhase.Countdown;
             countdown = T.countdownSeconds;
@@ -346,7 +349,7 @@ namespace FireSafety
             hud.Show(VNExtinguisher.HudTitle + " · " + (firePractice ? VNExtinguisher.ModePractice : VNExtinguisher.ModeTest), firePractice, GoHome);
             fireActionKey = null;
             ResetFireHands();
-            // The bell rings once the learner raises the alarm (Hô hoạn).
+            // The bell rings once the learner presses its button.
             sound.StartDrill(false);
         }
 
@@ -382,8 +385,10 @@ namespace FireSafety
             bool pressed = pointer != null && pointer.press.isPressed;
             Vector2 pos = pressed ? pointer.position.ReadValue() : Vector2.zero;
             string held = pressed && !hud.KeypadOpen ? hud.HeldActionId(pos) : null;
+            d.FacingExtinguisher = d.PickedUp || fireStage.FacesExtinguisher(arCamera, d.FacingExtinguisher);
+            UpdateFireSeen(d, dt);
             // Touching the extinguisher itself takes it, like the button.
-            if (held == null && pressed && d.CanPickUp && !hud.KeypadOpen && !hud.IsOverUi(pos)
+            if (held == null && pressed && d.CanPickUp && !(firePractice && d.NeedsBell && d.Alarmed) && !hud.KeypadOpen && !hud.IsOverUi(pos)
                 && fireStage.TryWallScreen(arCamera, out Vector2 bottle, out float half)
                 && Vector2.Distance(pos, bottle) < Mathf.Max(half, Screen.height * 0.06f)) held = FireActPickUp;
             UpdateExtinguisherHands(dt, pressed, pos, tapped, tap);
@@ -414,8 +419,9 @@ namespace FireSafety
             sound.SetSpray(d.Spraying, d.Powder01);
             Vector3 toFire = arCamera.transform.InverseTransformDirection(fireSpot - cam);
             sound.SetFirePan(toFire.x / Mathf.Max(0.2f, new Vector2(toFire.x, toFire.z).magnitude));
-            sound.Tick(d.FlamesShown && !d.FireOut && !d.LeftRoom ? d.FireDistance : 99f, false, dt,
-                Mathf.Lerp(0.35f, 1f, d.FireStrength01) * (d.Situation == FireSituation.LargeFire ? 1.5f : 1f + 0.3f * d.SpreadProgress01), 0.2f);
+            // Outside, the closed door muffles the fire but does not silence it.
+            sound.Tick(d.FlamesShown && !d.FireOut ? d.FireDistance : 99f, false, dt,
+                (d.LeftRoom ? 0.4f : 1f) * Mathf.Lerp(0.35f, 1f, d.FireStrength01) * (d.Situation == FireSituation.LargeFire ? 1.5f : 1f + 0.3f * d.SpreadProgress01), 0.2f);
 
             if (d.Spraying)
             {
@@ -431,10 +437,20 @@ namespace FireSafety
             int left = Mathf.Max(0, Mathf.CeilToInt(FireRules.timeoutSeconds - d.Elapsed));
             hud.SetTimer(left, left <= 30);
             HudSteps steps = HudProgress.Extinguisher(d, firePractice);
-            hud.SetProgress(steps.Done, steps.Total, steps.Current);
+            hud.SetProgress(steps.Done, steps.Total, d.Searching ? VNExtinguisher.StepSearch : steps.Current);
             if (d.FlamesShown) hud.SetMeter(FireMeterFire, VNExtinguisher.MeterFire, d.FireStrength01, HudProgress.FireLevel(d.FireStrength01));
             if (d.PickedUp && (d.HoldsUsableExtinguisher || d.LeftRoom)) hud.SetMeter(FireMeterPowder, VNExtinguisher.MeterPowder, d.Powder01, HudProgress.Level(d.Powder01));
 
+            FireSign sign = d.Sign;
+            if (sign != fireSign)
+            {
+                fireSign = sign;
+                if (sign != FireSign.None)
+                {
+                    hud.ShowSign(VNExtinguisher.SignTitle, VNExtinguisher.Sign(sign), 3.5f);
+                    Haptics.Play(Haptics.Strength.Light, 0f);
+                }
+            }
             fireHintTimer -= dt;
             // Heat: a red edge while too close, in both modes (a real fire would tell you too).
             fireHeat = Mathf.MoveTowards(fireHeat, d.TooCloseNow ? 0.85f : 0f, 2.5f * dt);
@@ -452,8 +468,11 @@ namespace FireSafety
             bool aimNow = d.PinPulled && d.Phase == ExtinguisherPhase.Burning;
             bool blocksExit = aimNow && !d.DoorIsBehind;
 
-            if (firePractice && d.CanPullPin && firePinDragging && firePinPull > 0.15f) hud.SetHint(VNExtinguisher.PinKeepPulling, HudTone.Info);
+            // Danger first, in both modes: this ends the drill.
+            if (d.BurnCountdown >= 0f) hud.SetHint(string.Format(VNExtinguisher.BurnFormat, Mathf.CeilToInt(d.BurnCountdown)), HudTone.Danger);
+            else if (firePractice && d.CanPullPin && firePinDragging && firePinPull > 0.15f && fireHintTimer <= 0f) hud.SetHint(VNExtinguisher.PinKeepPulling, HudTone.Info);
             else if (fireHintTimer > 0f) hud.SetHint(fireHint, fireHintTone);
+            else if (firePractice && SmallFireStage.IsCloseUp(d) && d.CanPullPin && !firePinSideOn) hud.SetHint(VNExtinguisher.PinTurnHint, HudTone.Info);
             else if (!firePractice) hud.SetHint(VNExtinguisher.TestHint(d), HudTone.Info);
             else if (d.TooCloseNow && !d.ShouldEscape) hud.SetHint(VNExtinguisher.TooClose, HudTone.Danger);
             else if (blocksExit) hud.SetHint(VNExtinguisher.WrongSide, HudTone.Warn);
@@ -461,8 +480,9 @@ namespace FireSafety
             else if (d.CanSpray && !fireTriggerArmed) hud.SetHint(VNExtinguisher.ReadyToSpray, HudTone.Safe);
             else hud.SetHint(VNExtinguisher.Hint(d, FireRules), HudProgress.ExtinguisherHintTone(d));
 
-            bool aiming = d.CanSpray && d.Phase == ExtinguisherPhase.Burning;
-            bool watching = d.Phase == ExtinguisherPhase.Out;
+            bool cooling = firePractice && d.EmbersLeft && d.CanSpray;
+            bool aiming = cooling || (d.CanSpray && d.Phase == ExtinguisherPhase.Burning);
+            bool watching = !cooling && d.Phase == ExtinguisherPhase.Out;
             hud.SetCrosshair(aiming || watching,
                 firePractice && (watching ? d.Aim != AimZone.Off && d.Aim != AimZone.High : d.Feedback == AimFeedback.Good),
                 watching || !firePractice ? string.Empty : (d.ShouldSweep ? VNExtinguisher.SweepHint : VNExtinguisher.Aim(d.Feedback)));
@@ -485,10 +505,15 @@ namespace FireSafety
             int step = !closeUp ? 0 : d.CanCheckGauge ? 1 : 2;
             if (step != fireCloseUpStep)
             {
-                // Each close-up step starts from its own view: gauge towards the learner, then the pin side.
+                // The gauge step starts with the gauge towards the learner.
                 fireCloseUpStep = step;
-                fireStage.ViewYaw = 0f;
-                fireStage.ViewPitch = 0f;
+                // The pin step goes on from the view the learner has: finding the pin is part of the exercise.
+                if (step == 1)
+                {
+                    fireStage.ViewYaw = 0f;
+                    fireStage.ViewPitch = 0f;
+                }
+                firePinSideOn = false;
                 fireRotating = false;
                 fireStepTime = 0f;
                 firePinNeedsLift = pressed;
@@ -505,12 +530,27 @@ namespace FireSafety
                 else SetFireHint(VNExtinguisher.TipNozzle, HudTone.Info, 2.5f);
             }
 
-            // Pin step: a drag starting anywhere on the view pulls the pin, in any direction. A finger that landed while the
-            // bottle was still moving up counts too, and so does one that landed on the locked trigger and then moved.
-            if (closeUp && d.CanPullPin && !firePinDragging && firePressed && !firePinNeedsLift && fireStage.InspectReady(d)
-                && (!hud.IsOverUi(firePressStart) || (firePressMoved && hud.HeldActionId(firePressStart) == FireActTrigger)))
+            // Pin step: a finger on the ring pulls it the way it comes out at this angle; anywhere else it turns the bottle,
+            // and so it does on the ring while the pin still points at the learner.
+            if (!pressed) firePinTold = false;
+            if (closeUp && d.CanPullPin && fireStage.PinSideOn != firePinSideOn)
             {
-                StartPinDrag(pos);
+                firePinSideOn = !firePinSideOn;
+                if (firePinSideOn) Haptics.Play(Haptics.Strength.Light, 0f);
+            }
+            if (closeUp && d.CanPullPin && !firePinDragging && !fireRotating && firePressed && !firePinNeedsLift && fireStage.InspectReady(d)
+                && !hud.IsOverUi(firePressStart))
+            {
+                if (firePinSideOn && OnFirePin(pos))
+                {
+                    StartPinDrag(pos);
+                }
+                else
+                {
+                    if (tapped && !OnFirePin(pos)) ExplainFirePart(pos);
+                    fireRotating = true;
+                    fireRotateLast = pos;
+                }
             }
             // Gauge step: a drag turns the extinguisher, sideways about its axis, up and down to tilt it.
             if (tapped && closeUp && d.CanCheckGauge && fireStage.InspectReady(d) && !hud.IsOverUi(tap))
@@ -539,14 +579,22 @@ namespace FireSafety
                 if (!pressed || !d.CanPullPin)
                 {
                     firePinDragging = false;
-                    if (d.CanPullPin && firePractice && firePinSwipeMax < 0.15f) ExplainFirePart(firePinStart);
+                    if (d.CanPullPin && firePractice && !firePinTold && firePinSwipeMax < 0.15f) ExplainFirePart(firePinStart);
                 }
                 else
                 {
-                    // Pull = how far the finger has moved, in any direction (x or y), as a share of a tenth of the screen
-                    // height: long enough to watch the pin slide out, short enough for a thumb.
+                    // Pull = how far the finger has moved along the pin's way out, as a share of a tenth of the screen height:
+                    // long enough to watch the pin slide out, short enough for a thumb.
                     float full = Mathf.Max(120f, Screen.height * 0.10f);
-                    float swipe = (pos - firePinStart).magnitude / full;
+                    Vector2 moved = pos - firePinStart;
+                    float swipe = ExtinguisherDrill.PinSwipe01(moved.x, moved.y, firePinOut.x, firePinOut.y, full);
+                    if (!firePinTold && swipe < 0.05f && moved.magnitude > 0.5f * full)
+                    {
+                        firePinTold = true;
+                        sound.Locked();
+                        Haptics.Notify(Haptics.Notice.Warning);
+                        SetFireHint(firePractice ? VNExtinguisher.PinWrongWay : VNExtinguisher.PinWrongWayTest, HudTone.Warn, 2.5f);
+                    }
                     firePinSwipeMax = Mathf.Max(firePinSwipeMax, swipe);
                     firePinPull = Mathf.Clamp01(firePinBase + swipe);
                     int ticks = Mathf.FloorToInt(firePinPull * 4f);
@@ -566,8 +614,16 @@ namespace FireSafety
             if (d.PinPulled) firePinPull = 1f;
         }
 
+        /// <summary>The touch is on the pin's ring, give or take a thumb's width.</summary>
+        bool OnFirePin(Vector2 at)
+        {
+            return fireStage.TryPartScreen(arCamera, SmallFireStage.Part.Pin, out Vector2 ring)
+                && Vector2.Distance(at, ring) <= Mathf.Max(110f, Screen.width * 0.17f);
+        }
+
         void StartPinDrag(Vector2 at)
         {
+            firePinOut = fireStage.TryPinScreenTravel(arCamera, out Vector2 travel) ? travel : Vector2.right;
             firePinDragging = true;
             firePinStart = at;
             firePinBase = firePinPull;
@@ -594,7 +650,7 @@ namespace FireSafety
             if (!pressed) firePinNeedsLift = false;
         }
 
-        /// <summary>While the pin is in, a swipe that starts on the trigger button pulls the pin; only a finger that stays there is a squeeze (and a mistake).</summary>
+        /// <summary>While the pin is in, a swipe that starts on the trigger button is not a squeeze; only a finger that stays there is (and that is a mistake).</summary>
         string FilterPinTrigger(ExtinguisherDrill d, string held)
         {
             if (held != FireActTrigger || !d.CanPullPin) return held;
@@ -659,11 +715,14 @@ namespace FireSafety
                 else
                 {
                     Vector2 arrow = Vector2.zero;
-                    if (firePractice && !firePinDragging && fireStage.TryPinScreenTravel(arCamera, out Vector2 travel)) arrow = travel;
-                    AddFirePart(SmallFireStage.Part.Pin, PartPin, firePractice ? VNExtinguisher.PartPinPull : string.Empty, firePractice, arrow, 2);
+                    // Not from the side yet: the arrow says which way to turn. Then it lies along the pin, whatever the angle.
+                    if (firePractice && !firePinSideOn) arrow = fireStage.ViewYaw < 0f ? Vector2.left : Vector2.right;
+                    else if (firePractice && !firePinDragging && fireStage.TryPinScreenTravel(arCamera, out Vector2 travel)) arrow = travel;
+                    AddFirePart(SmallFireStage.Part.Pin, PartPin, !firePractice ? string.Empty : firePinSideOn ? VNExtinguisher.PartPinPull : VNExtinguisher.PartPinTurn, firePractice, arrow, 2);
                     AddFirePart(SmallFireStage.Part.Lever, PartLever, string.Empty, false, Vector2.zero, 0);
                 }
             }
+            UpdateFireSigns(d);
             hud.SetParts(fireParts);
         }
 
@@ -673,40 +732,149 @@ namespace FireSafety
             fireParts.Add(new HudPart { Id = id, Label = label, Screen = screen, Active = active, Arrow = arrow, Side = side });
         }
 
+        static readonly Color GuideBlue = new Color(0.35f, 0.7f, 1f);
+        static readonly Color GuideGreen = new Color(0.3f, 1f, 0.45f);
+        static readonly Color GuideOrange = new Color(1f, 0.6f, 0.15f);
+
+        /// <summary>
+        /// The arrow on the screen and the arrows on the floor. Practice: always to the next place, the fire included until the
+        /// learner stands at the right distance and looks at it. Test: only once the app itself says to leave, so the answer is
+        /// not given away; before that UpdateFireSigns shows where things are.
+        /// </summary>
+        float fireSeenTime;
+
+        /// <summary>The smoke or the flames have been well inside the picture for a moment: found. Not while there is only a smell.</summary>
+        void UpdateFireSeen(ExtinguisherDrill d, float dt)
+        {
+            if (d.FireSeen) return;
+            Vector3 v = arCamera.WorldToViewportPoint(fireSpot + Vector3.up * 0.5f);
+            bool inView = v.z > 0.1f && v.x > 0.1f && v.x < 0.9f && v.y > 0.1f && v.y < 0.85f;
+            fireSeenTime = inView && !d.SmellOnly ? fireSeenTime + dt : 0f;
+            if (fireSeenTime < 0.3f) return;
+            d.FireSeen = true;
+            fireActionKey = null;
+            Haptics.Play(Haptics.Strength.Medium, 0f);
+        }
+
         void UpdateFireGuide(Vector3 cam)
         {
             var d = fireDrill;
-            if (!firePractice || SmallFireStage.IsCloseUp(d))
-            {
-                // No arrow in the test. Close up, the extinguisher fills the view; the way to the door is not the point now.
-                hud.SetGuide(false, 0f, string.Empty, false);
-                return;
-            }
+            bool told = firePractice || d.Searching || d.Phase == ExtinguisherPhase.MustLeave;
+            // Close up, the extinguisher fills the view; the way is not the point now.
+            bool show = told && !d.LeftRoom && !SmallFireStage.IsCloseUp(d);
             FloorPoint t = d.GuideTarget;
             bool toFire = Mathf.Approximately(t.X, fireLayout.Fire.X) && Mathf.Approximately(t.Z, fireLayout.Fire.Z);
-            if (toFire || d.LeftRoom)
-            {
-                hud.SetGuide(false, 0f, string.Empty, false);
-                return;
-            }
-            bool toDoor = Mathf.Approximately(t.X, fireLayout.Door.X) && Mathf.Approximately(t.Z, fireLayout.Door.Z);
+            bool toDoor = !toFire && Mathf.Approximately(t.X, fireLayout.Door.X) && Mathf.Approximately(t.Z, fireLayout.Door.Z);
             Vector3 to = new Vector3(t.X - cam.x, 0f, t.Z - cam.z);
             Vector3 fwd = arCamera.transform.forward;
             fwd.y = 0f;
             if (fwd.sqrMagnitude < 0.0001f) fwd = arCamera.transform.up;
             fwd.y = 0f;
             float angle = Vector3.SignedAngle(fwd, to, Vector3.up);
-            bool here = toDoor ? d.NearDoor : d.NearExtinguisher;
-            string name = toDoor ? VNExtinguisher.GuideDoor : VNExtinguisher.GuideExtinguisher;
-            // New text only when the shown distance changes, not every frame.
-            int tenths = Mathf.RoundToInt(to.magnitude * 10f);
-            if (tenths != fireGuideTenths || name != fireGuideName)
+            float distance = to.magnitude;
+            if (!toFire && !toDoor && d.NearExtinguisher)
             {
-                fireGuideTenths = tenths;
-                fireGuideName = name;
-                fireGuideLabel = name + " · " + (tenths / 10) + "," + (tenths % 10) + " m";
+                // Beside it: the arrow turns to the bottle itself, not to the place to stand.
+                to = new Vector3(fireExtinguisherSpot.x - cam.x, 0f, fireExtinguisherSpot.z - cam.z);
+                angle = Vector3.SignedAngle(fwd, to, Vector3.up);
+                distance = to.magnitude;
             }
-            hud.SetGuide(true, angle, fireGuideLabel, here);
+            if (toFire && !d.Searching) show &= !d.FireOut && (distance > FireRules.idealMaxDistance || Mathf.Abs(angle) > 35f);
+            Vector3 target = new Vector3(t.X, fireFloorY, t.Z);
+            // Looking for the fire is turning, not walking up to it: no path on the floor yet.
+            fireStage.SetPath(show && !d.Searching, cam, target, toFire ? FireRules.idealMinDistance : 0.35f, !toFire,
+                toFire ? GuideOrange : toDoor ? GuideGreen : GuideBlue, Time.time);
+            if (!show)
+            {
+                hud.SetGuide(false, 0f, string.Empty, false);
+                return;
+            }
+            if (d.Searching)
+            {
+                string way = d.FlamesShown ? VNExtinguisher.GuideFire : d.SmellOnly ? VNExtinguisher.SearchSmell : VNExtinguisher.SearchSmoke;
+                float up = arCamera.WorldToViewportPoint(fireSpot + Vector3.up * 0.5f).y;
+                // The right way round, but the phone points at the floor or the ceiling.
+                if (Mathf.Abs(angle) < 20f && up >= 0.85f) way = VNExtinguisher.SearchUp;
+                else if (Mathf.Abs(angle) < 20f && up <= 0.1f) way = VNExtinguisher.SearchDown;
+                hud.SetGuide(true, angle, way, false);
+                return;
+            }
+            bool here = !toFire && (toDoor ? d.NearDoor : d.NearExtinguisher && d.FacingExtinguisher);
+            string name = toFire ? VNExtinguisher.GuideFire : toDoor ? VNExtinguisher.GuideDoor : VNExtinguisher.GuideExtinguisher;
+            hud.SetGuide(true, angle, DistanceLabel(0, name, distance), here);
+        }
+
+        readonly string[] distanceNames = new string[3];
+        readonly int[] distanceTenths = { -1, -1, -1 };
+        readonly string[] distanceLabels = { string.Empty, string.Empty, string.Empty };
+
+        /// <summary>"Cửa chính · 3,1 m"; new text only when the shown distance changes, not every frame.</summary>
+        string DistanceLabel(int slot, string name, float metres)
+        {
+            int tenths = Mathf.RoundToInt(metres * 10f);
+            if (tenths != distanceTenths[slot] || name != distanceNames[slot])
+            {
+                distanceTenths[slot] = tenths;
+                distanceNames[slot] = name;
+                distanceLabels[slot] = name + " · " + (tenths / 10) + "," + (tenths % 10) + " m";
+            }
+            return distanceLabels[slot];
+        }
+
+        /// <summary>Test mode: where the door and the extinguisher are, like the signs of a real room, without saying which one to go to.</summary>
+        void UpdateFireSigns(ExtinguisherDrill d)
+        {
+            if (firePractice || d.Searching || d.LeftRoom || d.Phase == ExtinguisherPhase.MustLeave || SmallFireStage.IsCloseUp(d)) return;
+            AddFireSign(1, VNExtinguisher.GuideDoor, fireLayout.Door, 1.4f, 0.56f);
+            if (!d.PickedUp && !d.FireOut) AddFireSign(2, VNExtinguisher.GuideExtinguisher, fireLayout.Extinguisher, 0.6f, 0.46f);
+        }
+
+        void AddFireSign(int slot, string name, FloorPoint at, float height, float edgeY)
+        {
+            Transform view = arCamera.transform;
+            Vector3 world = new Vector3(at.X, fireFloorY + height, at.Z);
+            Vector3 local = view.InverseTransformPoint(world);
+            Vector3 p = arCamera.WorldToScreenPoint(world);
+            float w = Screen.width, h = Screen.height;
+            float margin = w * 0.24f;
+            Vector2 screen, arrow = Vector2.zero;
+            if (local.z > 0.1f && p.x > w * 0.06f && p.x < w * 0.94f)
+            {
+                screen = new Vector2(p.x, Mathf.Clamp(p.y, h * 0.3f, h * 0.72f));
+            }
+            else
+            {
+                // Out of view: at the edge on the side to turn to.
+                bool right = local.x > 0f;
+                screen = new Vector2(right ? w - margin : margin, h * edgeY);
+                arrow = right ? Vector2.right : Vector2.left;
+            }
+            float dx = world.x - view.position.x, dz = world.z - view.position.z;
+            fireParts.Add(new HudPart
+            {
+                Id = name,
+                Label = DistanceLabel(slot, name, Mathf.Sqrt(dx * dx + dz * dz)),
+                Screen = screen,
+                Active = arrow != Vector2.zero,
+                Arrow = arrow,
+                Side = 2,
+                LabelLift = 85f
+            });
+        }
+
+        /// <summary>
+        /// The bell can be rung by anyone who has shouted. Practice shows it when it is the thing to do;
+        /// the test shows it always, so that it does not tell a fire to leave from one to put out.
+        /// </summary>
+        bool BellOffered(ExtinguisherDrill d)
+        {
+            if (!d.CanRingBell || SmallFireStage.IsCloseUp(d)) return false;
+            return d.Phase == ExtinguisherPhase.MustLeave || (d.Alarmed && (!firePractice || d.NeedsBell));
+        }
+
+        HudButton BellButton()
+        {
+            return HudButton.Tap("bell", VNExtinguisher.HudBell, HudTone.Warn, () => fireDrill.RingBell());
         }
 
         /// <summary>Buttons for the current moment; rebuilt only when the set changes.</summary>
@@ -715,6 +883,7 @@ namespace FireSafety
             var d = fireDrill;
             HudButton primary = HudButton.None, a = HudButton.None, b = HudButton.None;
             string key;
+            bool bell = BellOffered(d);
             if (d.CanCall)
             {
                 if (!hud.KeypadOpen) primary = HudButton.Tap("call", VNExtinguisher.ActCall, HudTone.Safe, () => hud.ShowKeypad(OnFireDial, null));
@@ -722,14 +891,39 @@ namespace FireSafety
             }
             else if (d.Phase == ExtinguisherPhase.MustLeave)
             {
-                if (d.CanLeave) primary = HudButton.HoldDown(FireActLeave, VNExtinguisher.HudLeave, HudTone.Safe);
-                key = "mustleave" + d.CanLeave;
+                if (bell && d.NeedsBell)
+                {
+                    primary = BellButton();
+                    if (d.CanLeave) a = HudButton.HoldDown(FireActLeave, VNExtinguisher.ActLeave, HudTone.Neutral);
+                }
+                else
+                {
+                    if (d.CanLeave) primary = HudButton.HoldDown(FireActLeave, VNExtinguisher.HudLeave, HudTone.Safe);
+                    if (bell) a = HudButton.Tap("bell", VNExtinguisher.GuideBell, HudTone.Warn, () => fireDrill.RingBell());
+                }
+                key = "mustleave" + d.CanLeave + bell + d.NeedsBell;
             }
             else if (d.CanReport)
             {
                 bool ready = fireOutTimer > 1.5f;
-                if (ready) primary = HudButton.Tap("report", VNExtinguisher.HudReport, HudTone.Safe, () => fireDrill.Report());
-                key = "report" + ready;
+                // Until the watch is over the trigger stays at hand: dark smoke means embers to spray. Same buttons in every situation.
+                bool spray = d.CanSpray && d.Watch01 < 1f;
+                if (spray)
+                {
+                    primary = HudButton.HoldDown(FireActTrigger, VNExtinguisher.ActTrigger, HudTone.Safe);
+                    if (ready) a = HudButton.Tap("report", VNExtinguisher.ActReport, HudTone.Neutral, () => fireDrill.Report());
+                }
+                else if (ready)
+                {
+                    primary = HudButton.Tap("report", VNExtinguisher.HudReport, HudTone.Safe, () => fireDrill.Report());
+                }
+                key = "report" + ready + spray;
+            }
+            else if (firePractice && d.NeedsBell && d.Alarmed)
+            {
+                // The lesson here is not to fight it: the extinguisher is not offered.
+                if (bell) primary = BellButton();
+                key = "needsbell" + bell;
             }
             else if (d.CanPickUp)
             {
@@ -754,8 +948,8 @@ namespace FireSafety
                 // The trigger is there but locked: squeezing it now is the classic mistake.
                 primary = HudButton.HoldDown(FireActTrigger, VNExtinguisher.ActTrigger, HudTone.Neutral);
                 // The pin is pulled on the extinguisher itself; a plain button only appears if that does not work out.
-                if (fireStepTime > FireFallbackSeconds) a = HudButton.Tap("pin", VNExtinguisher.ActPullPin, HudTone.Neutral, PullFirePin);
-                key = "pin" + (fireStepTime > FireFallbackSeconds);
+                if (fireStepTime > PinFallbackSeconds) a = HudButton.Tap("pin", VNExtinguisher.ActPullPin, HudTone.Neutral, PullFirePin);
+                key = "pin" + (fireStepTime > PinFallbackSeconds);
             }
             else if (d.PinPulled && d.PowderLeft > 0f && !d.FireOut)
             {
@@ -770,8 +964,15 @@ namespace FireSafety
             if (d.CanRaiseAlarm && !d.CanCheckGauge)
             {
                 var alarm = HudButton.Tap("alarm", VNExtinguisher.ActAlarm, HudTone.Warn, () => fireDrill.RaiseAlarm());
-                if (a.IsEmpty) a = alarm; else b = alarm;
+                // The only thing to do right now gets the big button.
+                if (primary.IsEmpty) primary = alarm;
+                else if (a.IsEmpty) a = alarm; else b = alarm;
                 key += "+alarm";
+            }
+            if (bell && !firePractice && d.Phase == ExtinguisherPhase.Burning && a.IsEmpty)
+            {
+                a = HudButton.Tap("bell", VNExtinguisher.GuideBell, HudTone.Warn, () => fireDrill.RingBell());
+                key += "+bell";
             }
             if (d.CanLeave && d.Phase == ExtinguisherPhase.Burning && b.IsEmpty)
             {
@@ -799,8 +1000,20 @@ namespace FireSafety
                     Buzz.Pulse();
                     break;
                 case ExtinguisherEvent.Alarmed:
-                    Haptics.Play(Haptics.Strength.Light, 0f);
+                    // A shout, not a bell: the bell has to be pressed.
+                    Haptics.Play(Haptics.Strength.Medium, 0f);
+                    hud.ShowSign(VNExtinguisher.ShoutTitle, VNExtinguisher.Shout, 2.5f);
+                    break;
+                case ExtinguisherEvent.BellRung:
+                    Haptics.Play(Haptics.Strength.Heavy, 0f);
                     sound.StartAlarm();
+                    fireHintTimer = 0f;
+                    if (fireDrill.ShouldEscape) SetFireHint(VNExtinguisher.BellRung, HudTone.Safe, 2f);
+                    break;
+                case ExtinguisherEvent.EmbersOut:
+                    Haptics.Notify(Haptics.Notice.Success);
+                    sound.Chime();
+                    SetFireHint(VNExtinguisher.EmbersOut, HudTone.Safe, 2.5f);
                     break;
                 case ExtinguisherEvent.PickedUp:
                     Haptics.Play(Haptics.Strength.Medium, 0f);
@@ -814,7 +1027,6 @@ namespace FireSafety
                 case ExtinguisherEvent.Reignited:
                     Buzz.Pulse();
                     ui.Flash();
-                    sound.StartAlarm();
                     SetFireHint(VNExtinguisher.Reignited, HudTone.Danger, 3f);
                     break;
                 case ExtinguisherEvent.SlowReaction:
@@ -865,7 +1077,6 @@ namespace FireSafety
                     break;
                 case ExtinguisherEvent.FireSpread:
                     Buzz.Pulse();
-                    sound.StartAlarm();
                     ui.Flash();
                     SetFireHint(VNExtinguisher.Spread, HudTone.Danger, 3f);
                     break;
@@ -897,6 +1108,8 @@ namespace FireSafety
                     break;
             }
         }
+
+        FireSign fireSign;
 
         void SetFireHint(string text, HudTone tone, float duration)
         {

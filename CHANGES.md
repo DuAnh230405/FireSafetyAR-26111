@@ -4,6 +4,30 @@
 
 ---
 
+## [22/12/2026 - Đợt 2] Chỉ đường và cách lấy bình trong Kịch bản 1 (Trần Đức Anh)
+
+Nhánh `scenario-blocked-exit`, sau commit `bb55005`. Trạng thái: biên dịch không lỗi, 83/83 test đạt trong Unity; bản cuối chưa thử trên iPhone và Android.
+
+- Thêm mũi tên chạy trên sàn dẫn tới mục tiêu: xanh dương tới bình, cam tới đám cháy, xanh lá ra cửa; vòng tròn và viên đá tại bình và cửa.
+- Mũi tên trên màn hình giờ chỉ cả tới đám cháy sau khi rút chốt (trước đây biến mất), và mờ đi khi đã nhìn đúng hướng.
+- Chế độ Kiểm tra: hiện vị trí cửa chính và bình kèm khoảng cách, không nói nên đi đâu; khi app báo phải rời phòng thì có mũi tên ra cửa.
+- Lấy bình: phải đứng gần **và** hướng camera vào bình; quay đi khi đang giữ thì hủy. Đứng gần mà chưa nhìn vào bình thì app nhắc và mũi tên chỉ về phía bình.
+- Lấy bình có chuyển động: đang giữ thì bình nghiêng và nhấc nhẹ, đủ 1 giây thì được nhấc khỏi chỗ và đưa vào tay trong 1,2 giây (trước đây hiện ngay trên tay). Khi bỏ bình thì bình hạ xuống khỏi khung hình.
+- Sửa lỗi lửa tắt khi ra khỏi cửa: lửa và khói vẫn cháy tiếp sau khi rời phòng, tiếng lửa nhỏ lại vì cửa đã đóng.
+- Rút chốt đúng cơ chế thật: phải nắm vào khuyên chốt và kéo theo trục của chốt (lệch khoảng 30 độ vẫn được). Trước đây vuốt bất kỳ đâu, hướng nào cũng rút được. Kéo sai hướng thì app nhắc, không trừ điểm. Nút "Rút chốt" dự phòng hiện sau 15 giây (trước là 6).
+- Bước rút chốt: người chơi tự xoay bình (vuốt trên thân bình), app không xoay sẵn nữa. Hướng kéo đúng thay đổi theo góc bình; chốt còn chĩa về phía người chơi (dưới 30 độ) thì chưa rút được, phải xoay tiếp. Bình xoay theo đúng chiều ngón tay (trước đây bị ngược).
+- Tìm đám cháy (cả 2 chế độ): vì AR không có mùi, ngay khi có mùi khét màn hình hiện mũi tên chỉ hướng tới chỗ cháy. Nút "Hô hoán" chỉ hiện sau khi camera đã thấy khói hoặc lửa ở thùng rác; trước đó cũng chưa lấy bình hay rời phòng được. Lửa bùng sau khi thấy khói ít nhất 2 giây (tối đa 15 giây dù chưa tìm ra), thời gian lửa lan không tính lúc còn âm ỉ mà chưa tìm ra.
+- Đổi "Hô hoạn" thành "Hô hoán": chỉ là hét to, chuông không còn tự reo.
+- Chuông báo cháy: khi không dập được (lửa lớn, bình lỗi áp, hết bột) thì hiện nút "Bấm chuông báo cháy" trên màn hình; bấm xong mới ra cửa và gọi 114. Rời phòng mà chưa bấm chuông bị trừ 10 điểm, trừ khi lửa đã lan. Chế độ Kiểm tra luôn có nút này khi lửa đang cháy để không lộ đáp án.
+- Cháy lại: lửa tắt mà còn khói đen thì phun tiếp được. Thả cò rồi phun thêm 1,5 giây vào gốc là tàn tắt hẳn, lửa không bùng lại. Thời gian bùng lại 6 giây (trước là 4). Thời gian theo dõi 5 giây chỉ tính khi không còn tàn.
+- Đứng sát lửa (dưới 1 m): sau 2 giây trừ 10 điểm và đếm ngược, quá 7 giây liên tục thì không đạt (bị bỏng). Lùi lại là hết đếm.
+- Lửa lớn lan sau 40 giây (trước là 30) vì có thêm bước bấm chuông.
+- Pop-up "DẤU HIỆU" (cả 2 chế độ) cho những thứ AR không truyền được: mùi khét lúc đầu (chưa thấy khói), khói bốc lên, hơi nóng khi lửa lớn, còn mùi khét và khói đen khi còn tàn, mùi nhạt dần khi đã tắt hẳn, khói lọt qua khe cửa khi đã ra ngoài.
+- README: cập nhật số test (83) và thời gian bùng lại (6 giây).
+- `ExtinguisherDrill.cs`, `DrillDirector.SmallFire.cs`, `SmallFireStage.cs`, `DrillHudKit.cs`, `VNExtinguisher.cs`, `Kb1Snapshots.cs`, `ExtinguisherTests.cs`, `ExtinguisherTextTests.cs`, `HudProgress.cs`, `HudProgressTests.cs`, `ExtinguisherTuning.cs`, `scenario_data.json`.
+
+---
+
 ## [22/12/2026] Tối ưu Kịch bản 1 "Đám cháy nhỏ trong lớp" & ghép giao diện của Phú (Trần Đức Anh)
 
 Nhánh `scenario-blocked-exit`, tiếp theo commit `d520a62`. Trạng thái: đã chạy trên iPhone chiều 22/12, tạm ổn, còn chỉnh tiếp. Chưa thử trên Android.

@@ -38,6 +38,7 @@ namespace FireSafety
         public string Label;
         public Vector2 Screen;      // screen pixels (Input coordinates)
         public bool Active;         // the part to use now: pulsing ring, brighter label
+        public float LabelLift;     // Side 2: how far above the dot, 0 for the default
         public int Side;            // label: 0 chosen by position, -1 left, 1 right of the dot, 2 above it
         public Vector2 Arrow;       // screen direction for a "drag this way" arrow; zero for none
     }
@@ -246,6 +247,7 @@ namespace FireSafety
         {
             time += dt;
             if (hintSizeDirty) FitHintHeight();
+            TickSign(dt);
             AnimateParts();
             if (Screen.safeArea != appliedSafeArea) ApplySafeArea();
             if (hintGroup != null && hintAnim < 1f)
@@ -408,7 +410,63 @@ namespace FireSafety
         {
             meterRow = NewRect(hud, "Meters");
             Place(meterRow, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -(TopBarHeight + 16f)), new Vector2(1080f - 2f * Margin, 60f), new Vector2(0.5f, 1f));
+            BuildSign();
             LayoutMeterRow();
+        }
+
+        // ---------- Sign pop-up ----------
+
+        RectTransform signRoot;
+        CanvasGroup signGroup;
+        Text signTitle, signText;
+        float signTime, signFor;
+
+        /// <summary>A pop-up under the meters for what the learner would smell or feel. It moves with them, never takes touches, and leaves by itself.</summary>
+        void BuildSign()
+        {
+            signRoot = NewRect(meterRow, "Sign");
+            Place(signRoot, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, -18f), new Vector2(860f, 132f), new Vector2(0.5f, 1f));
+            signGroup = signRoot.gameObject.AddComponent<CanvasGroup>();
+            signGroup.blocksRaycasts = false;
+            signGroup.interactable = false;
+            var bg = AddImage(signRoot, HudPalette.PanelStrong, HudSprites.Rounded);
+            bg.type = Image.Type.Sliced;
+            var bar = NewRect(signRoot, "Bar");
+            Place(bar, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(24f, 0f), new Vector2(10f, 88f), new Vector2(0f, 0.5f));
+            AddImage(bar, HudPalette.Warn, null);
+            signTitle = NewText(signRoot, string.Empty, 28, HudPalette.Warn, TextAnchor.UpperLeft, FontStyle.Bold);
+            signTitle.rectTransform.offsetMin = new Vector2(56f, 0f);
+            signTitle.rectTransform.offsetMax = new Vector2(-24f, -16f);
+            signText = NewText(signRoot, string.Empty, 38, HudPalette.Text, TextAnchor.LowerLeft, FontStyle.Bold);
+            signText.rectTransform.offsetMin = new Vector2(56f, 18f);
+            signText.rectTransform.offsetMax = new Vector2(-24f, -48f);
+            FitText(signText, 28, 38);
+            signRoot.gameObject.SetActive(false);
+        }
+
+        public void ShowSign(string heading, string text, float seconds)
+        {
+            if (signRoot == null || string.IsNullOrEmpty(text)) return;
+            signTitle.text = heading;
+            signText.text = text;
+            signTime = 0f;
+            signFor = seconds;
+            signGroup.alpha = 0f;
+            signRoot.gameObject.SetActive(true);
+        }
+
+        void TickSign(float dt)
+        {
+            if (signRoot == null || !signRoot.gameObject.activeSelf) return;
+            signTime += dt;
+            if (signTime >= signFor)
+            {
+                signRoot.gameObject.SetActive(false);
+                return;
+            }
+            float shown = Mathf.Clamp01(Mathf.Min(signTime / 0.25f, (signFor - signTime) / 0.4f));
+            signGroup.alpha = shown;
+            signRoot.localScale = Vector3.one * Mathf.Lerp(0.94f, 1f, shown);
         }
 
         /// <summary>Meters sit right under the hint box, or under the top bar when there is no hint.</summary>
@@ -530,6 +588,9 @@ namespace FireSafety
             if (!visible) return;
             guideArrow.gameObject.SetActive(!arrived);
             guideArrow.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -angleDegrees);
+            // Facing the right way already: fade, so the arrow does not cover the thing it points at.
+            float off = Mathf.Clamp01((Mathf.Abs(angleDegrees) - 8f) / 20f);
+            guideArrow.color = HudPalette.WithAlpha(HudPalette.Info, Mathf.Lerp(0.25f, 1f, off));
             string text = label ?? string.Empty;
             if (guideLabel.text != text) SetPillText(guideLabel, guidePill, text);
             guideLabel.color = arrived ? new Color(0.45f, 0.92f, 0.6f) : HudPalette.Text;
@@ -582,7 +643,7 @@ namespace FireSafety
                     w.Pill.pivot = new Vector2(0f, 0.5f);
                     left = false;
                     dx = Mathf.Clamp(local.x - size.x * 0.5f, -halfW, halfW - size.x) - local.x;
-                    dy = 205f;
+                    dy = p.LabelLift > 0f ? p.LabelLift : 205f;
                 }
                 for (int guard = 0; guard < 6; guard++)
                 {

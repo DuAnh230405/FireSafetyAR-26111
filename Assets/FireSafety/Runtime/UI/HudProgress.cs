@@ -58,13 +58,13 @@ namespace FireSafety
         /// <summary>
         /// Extinguisher drill: the put-out path has 7 steps (alarm, extinguisher, gauge, pin, spray, watch, report).
         /// With reveal false (test mode) a large fire does not give itself away through the dots.
-        /// Once the learner must leave, the dots switch to the escape path (alarm, door, leave, call 114).
+        /// Once the learner must leave, the dots switch to the escape path (shout, bell, door, leave, call 114).
         /// </summary>
         public static HudSteps Extinguisher(ExtinguisherDrill d, bool reveal = true)
         {
             if (d.Phase == ExtinguisherPhase.MustLeave || d.LeftRoom || d.Escaped || (reveal && d.ShouldEscape))
             {
-                bool[] esc = { d.Alarmed, d.NearDoor || d.LeftRoom, d.LeftRoom, d.Called };
+                bool[] esc = { d.Alarmed, d.BellRung || d.Spread, d.NearDoor || d.LeftRoom, d.LeftRoom, d.Called };
                 return Count(esc, VNExtinguisher.Step(d.NextStep));
             }
             bool[] steps =

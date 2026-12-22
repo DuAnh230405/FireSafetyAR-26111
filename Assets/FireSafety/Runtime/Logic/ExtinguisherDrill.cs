@@ -32,6 +32,9 @@ namespace FireSafety
         public FloorPoint Extinguisher;
     }
 
+    /// <summary>Signs of a fire that the learner is told about, because AR has no smell and no heat.</summary>
+    public enum FireSign { None, Smell, Smoke, Heat, Embers, Clearing, BehindDoor }
+
     /// <summary>Where the centre of the screen points, relative to the fire.</summary>
     public enum AimZone
     {
@@ -91,8 +94,10 @@ namespace FireSafety
         Aim,
         Squeeze,
         Sweep,
+        CoolEmbers,
         Watch,
         Report,
+        RingBell,
         GoToDoor,
         LeaveRoom,
         Call
@@ -113,6 +118,8 @@ namespace FireSafety
         GaugeOk,
         GaugeWrong,
         GaugeRed,        // read correctly: the gauge is in the red, leave
+        EmbersOut,       // powder on the embers: it will not come back
+        BellRung,
         Reignited,       // the fire that looked out burns again
         SlowReaction,
         FireTooLarge,    // the learner took the extinguisher to a large fire
@@ -138,7 +145,8 @@ namespace FireSafety
         None,
         StayedAfterSpread,
         TimeUp,
-        LeftEmbers
+        LeftEmbers,
+        Burned           // stood right at the fire and did not step back
     }
 
     public enum ExtinguisherGood
@@ -153,7 +161,9 @@ namespace FireSafety
         LeftAndClosedDoor,
         Called114,
         RightDecision,
-        HandledReignition
+        HandledReignition,
+        CooledEmbers,
+        RangBell
     }
 
     public enum ExtinguisherMistake
@@ -167,7 +177,8 @@ namespace FireSafety
         WrongNumber,
         FoughtLargeFire,
         SlowToLeave,
-        SlowToReact
+        SlowToReact,
+        NoBell
     }
 
     /// <summary>
@@ -199,10 +210,16 @@ namespace FireSafety
         /// <summary>The fire has flared up again after it looked out.</summary>
         public bool Reignited { get; private set; }
         /// <summary>It looks out, but dark smoke shows that it can burn again.</summary>
-        public bool EmbersLeft => Situation == FireSituation.Reignition && !Reignited && Phase == ExtinguisherPhase.Out;
+        public bool EmbersLeft => Situation == FireSituation.Reignition && !Reignited && !EmbersCooled && Phase == ExtinguisherPhase.Out;
+        /// <summary>The learner saw the dark smoke and sprayed the embers in time.</summary>
+        public bool EmbersCooled { get; private set; }
+        float emberSeconds;
+        // The burst that put the fire out has to end first; cooling the embers is a decision of its own.
+        bool triggerSpent;
         /// <summary>Seconds from the flare-up until powder hit the base again; negative until then.</summary>
         public float ReactionSeconds { get; private set; } = -1f;
         float outSeconds;
+        float seenSeconds;
         float reigniteSeconds;
         /// <summary>What the needle really shows.</summary>
         public bool GaugeIsGreen => Situation != FireSituation.LowPressure && rules.gaugeGreen;
@@ -214,7 +231,9 @@ namespace FireSafety
         public float PhoneHeight { get; private set; }
 
         public ExtinguisherPhase Phase { get; private set; } = ExtinguisherPhase.Smouldering;
+        /// <summary>The learner has shouted "fire". The fire bell is something else: a button of its own.</summary>
         public bool Alarmed { get; private set; }
+        public bool BellRung { get; private set; }
         public bool PickedUp { get; private set; }
         public bool GaugeChecked { get; private set; }
         public bool PinPulled { get; private set; }
@@ -285,15 +304,39 @@ namespace FireSafety
 
         // ---------- State the UI reads ----------
 
+        /// <summary>The first seconds: only a burnt smell, no smoke to see yet.</summary>
+        public bool SmellOnly => Phase == ExtinguisherPhase.Smouldering && Elapsed < rules.smokeOnlySeconds * 0.5f;
+
+        /// <summary>What a person in the room would smell or feel now and a phone cannot show. The app says it in words, in both modes.</summary>
+        public FireSign Sign
+        {
+            get
+            {
+                if (Finished) return FireSign.None;
+                if (LeftRoom) return FireSign.BehindDoor;
+                if (Phase == ExtinguisherPhase.Smouldering) return SmellOnly ? FireSign.Smell : FireSign.Smoke;
+                if (Phase == ExtinguisherPhase.Out) return EmbersLeft ? (outSeconds >= 1f ? FireSign.Embers : FireSign.None) : WatchSeconds >= 1f ? FireSign.Clearing : FireSign.None;
+                return Spread || Situation == FireSituation.LargeFire ? FireSign.Heat : FireSign.None;
+            }
+        }
+
         public bool FlamesShown => Phase != ExtinguisherPhase.Smouldering;
         public bool FireOut => FireHealth <= 0f;
         /// <summary>True when leaving is the right answer now (also before the app says so, for a large fire).</summary>
         public bool ShouldEscape => !LeftRoom && (Phase == ExtinguisherPhase.MustLeave
             || (Situation == FireSituation.LargeFire && Phase == ExtinguisherPhase.Burning));
+        /// <summary>
+        /// The fire cannot be put out: ring the fire bell before leaving, so that the whole building leaves.
+        /// Not once it has spread, then there is no time left for anything but the door.
+        /// </summary>
+        public bool NeedsBell => ShouldEscape && !BellRung && !Spread;
+        public bool CanRingBell => !Finished && !Searching && !BellRung && !LeftRoom && !FireOut && FlamesShown;
         /// <summary>The extinguisher is in the learner's hands and still of use.</summary>
         public bool HoldsUsableExtinguisher => PickedUp && !LeftRoom && LeaveCause != LeaveCause.NoPressure && LeaveCause != LeaveCause.TooLarge;
         /// <summary>Standing too close to the flames right now.</summary>
         public bool TooCloseNow => FlamesShown && !FireOut && !LeftRoom && FireDistance < rules.tooCloseDistance;
+        /// <summary>Already warned: seconds left to step back before the learner is burned; negative while there is no danger.</summary>
+        public float BurnCountdown => TooCloseNow && closeSeconds > rules.tooCloseSeconds ? Math.Max(0f, rules.tooCloseFailSeconds - closeSeconds) : -1f;
         /// <summary>The way out is behind the learner, as seen from the fire.</summary>
         public bool DoorIsBehind => DoorBehind();
         public float FireStrength01 => rules.fireHealth <= 0f ? 0f : Clamp01(FireHealth / rules.fireHealth);
@@ -303,12 +346,21 @@ namespace FireSafety
         public bool NearExtinguisher => Player.DistanceTo(layout.Extinguisher) <= rules.extinguisherReach;
         public bool NearDoor => Player.DistanceTo(layout.Door) <= rules.doorReach;
 
-        public bool CanRaiseAlarm => !Finished && !Alarmed;
-        public bool CanPickUp => !Finished && !PickedUp && NearExtinguisher && Phase != ExtinguisherPhase.MustLeave && !FireOut;
+        /// <summary>
+        /// Set by the caller: the learner has had the smoke or the flames in the camera. Until then the app points towards the fire
+        /// (AR has no smell to follow) and offers nothing else: nobody shouts "fire", takes the extinguisher or leaves over a fire not found yet.
+        /// </summary>
+        public bool FireSeen { get; set; } = true;
+        /// <summary>Still looking for the fire. Ends by itself once it has spread and the only thing left is to get out.</summary>
+        public bool Searching => !Finished && !FireSeen && !LeftRoom && Phase != ExtinguisherPhase.MustLeave;
+        public bool CanRaiseAlarm => !Finished && !Alarmed && !Searching;
+        /// <summary>Set by the caller every frame: the phone's camera has the extinguisher in view. Nobody grabs what they do not look at.</summary>
+        public bool FacingExtinguisher { get; set; } = true;
+        public bool CanPickUp => !Finished && !Searching && !PickedUp && NearExtinguisher && FacingExtinguisher && Phase != ExtinguisherPhase.MustLeave && !FireOut;
         public bool CanCheckGauge => !Finished && PickedUp && !GaugeChecked && !ShouldEscape && !LeftRoom;
         public bool CanPullPin => !Finished && PickedUp && GaugeChecked && !PinPulled && !ShouldEscape && !LeftRoom;
         public bool CanSpray => !Finished && PinPulled && PowderLeft > 0f && HoldsUsableExtinguisher;
-        public bool CanLeave => !Finished && NearDoor && !LeftRoom && !FireOut;
+        public bool CanLeave => !Finished && !Searching && NearDoor && !LeftRoom && !FireOut;
         public bool CanCall => !Finished && LeftRoom && !Called;
         public bool CanReport => !Finished && Phase == ExtinguisherPhase.Out;
 
@@ -346,8 +398,10 @@ namespace FireSafety
                 if (ShouldEscape || (LeftRoom && !Called))
                 {
                     if (LeftRoom) return ExtinguisherStep.Call;
+                    if (NeedsBell) return ExtinguisherStep.RingBell;
                     return NearDoor ? ExtinguisherStep.LeaveRoom : ExtinguisherStep.GoToDoor;
                 }
+                if (EmbersLeft && PowderLeft > 0f) return ExtinguisherStep.CoolEmbers;
                 if (Phase == ExtinguisherPhase.Out) return WatchSeconds < rules.watchSeconds ? ExtinguisherStep.Watch : ExtinguisherStep.Report;
                 if (!Alarmed) return ExtinguisherStep.RaiseAlarm;
                 if (!PickedUp) return ExtinguisherStep.GetExtinguisher;
@@ -364,6 +418,7 @@ namespace FireSafety
         {
             get
             {
+                if (Searching) return layout.Fire;
                 if (ShouldEscape) return layout.Door;
                 if (!PickedUp && !FireOut) return layout.Extinguisher;
                 return layout.Fire;
@@ -429,7 +484,10 @@ namespace FireSafety
             Aim = ClassifyAim(player, phoneHeight, aim, layout.Fire, rules);
             UpdateSweep(aim, deltaSeconds);
 
-            if (Phase == ExtinguisherPhase.Smouldering && Elapsed >= rules.smokeOnlySeconds)
+            // The flames wait until the smoke has been found, and a moment longer; but not for ever.
+            if (FireSeen) seenSeconds += deltaSeconds;
+            if (Phase == ExtinguisherPhase.Smouldering && Elapsed >= rules.smokeOnlySeconds
+                && (seenSeconds >= rules.flamesAfterSeenSeconds || Elapsed >= rules.smokeMaxSeconds))
             {
                 Phase = ExtinguisherPhase.Burning;
                 Raise(ExtinguisherEvent.FlamesShown);
@@ -442,11 +500,13 @@ namespace FireSafety
 
             TickSpray(deltaSeconds);
             TickTooClose(deltaSeconds);
+            if (Finished) return;
 
             if (Phase == ExtinguisherPhase.Out)
             {
                 bool looking = Aim != AimZone.Off && Aim != AimZone.High;
-                if (looking && WatchSeconds < rules.watchSeconds)
+                // Watching counts once nothing glows any more.
+                if (looking && !EmbersLeft && WatchSeconds < rules.watchSeconds)
                 {
                     WatchSeconds = Math.Min(rules.watchSeconds, WatchSeconds + deltaSeconds);
                     if (WatchSeconds >= rules.watchSeconds) Raise(ExtinguisherEvent.WatchDone);
@@ -470,7 +530,7 @@ namespace FireSafety
                 }
             }
 
-            bool strong = Phase == ExtinguisherPhase.Smouldering
+            bool strong = (Phase == ExtinguisherPhase.Smouldering && FireSeen)
                 || (Phase == ExtinguisherPhase.Burning && FireHealth >= rules.spreadStrength01 * rules.fireHealth);
             if (strong) StrongSeconds += deltaSeconds;
             float spreadAt = Situation == FireSituation.LargeFire ? rules.largeFireSpreadSeconds : rules.spreadSeconds;
@@ -517,6 +577,16 @@ namespace FireSafety
             return true;
         }
 
+        /// <summary>The fire bell button.</summary>
+        public bool RingBell()
+        {
+            if (!CanRingBell) return false;
+            BellRung = true;
+            done.Add(ExtinguisherGood.RangBell);
+            Raise(ExtinguisherEvent.BellRung);
+            return true;
+        }
+
         /// <summary>Starts holding an action. Returns false when it is not available here.</summary>
         public bool StartHold(ExtinguisherAction action)
         {
@@ -549,6 +619,20 @@ namespace FireSafety
             return false;
         }
 
+        /// <summary>
+        /// How far a finger drag (dx, dy) pulls the pin whose way out is (outX, outY) on the screen; <paramref name="full"/> is a complete pull.
+        /// Only movement along the way out counts, and going sideways takes some of it back: about 30 degrees off is still easy,
+        /// 70 degrees or more, or pushing it in, does nothing.
+        /// </summary>
+        public static float PinSwipe01(float dx, float dy, float outX, float outY, float full)
+        {
+            float len = (float)Math.Sqrt(outX * outX + outY * outY);
+            if (len < 1e-4f || full <= 0f) return 0f;
+            float along = (dx * outX + dy * outY) / len;
+            float side = Math.Abs(dx * outY - dy * outX) / len;
+            return Clamp01((along - 0.35f * side) / full);
+        }
+
         public bool PullPin()
         {
             if (!CanPullPin) return false;
@@ -568,7 +652,9 @@ namespace FireSafety
                 Raise(ExtinguisherEvent.TriggerLocked);
             }
             triggerDown = down;
-            if (!down) SetSpraying(false);
+            if (down) return;
+            triggerSpent = false;
+            SetSpraying(false);
         }
 
         /// <summary>"Report to security" after the fire is out.</summary>
@@ -666,7 +752,7 @@ namespace FireSafety
 
         void TickSpray(float deltaSeconds)
         {
-            bool wantSpray = triggerDown && CanSpray && !LeftRoom;
+            bool wantSpray = triggerDown && !triggerSpent && CanSpray && !LeftRoom;
             if (wantSpray && !SprayStarted)
             {
                 SprayStarted = true;
@@ -704,11 +790,24 @@ namespace FireSafety
                     if (FireHealth <= 0f)
                     {
                         Phase = ExtinguisherPhase.Out;
+                        triggerSpent = true;
                         SetSpraying(false);
                         if (!done.Contains(ExtinguisherGood.Extinguished)) done.Add(ExtinguisherGood.Extinguished);
                         if (Reignited) done.Add(ExtinguisherGood.HandledReignition);
                         Raise(ExtinguisherEvent.Extinguished);
                         return;
+                    }
+                }
+
+                if (EmbersLeft && onBase)
+                {
+                    emberSeconds += step;
+                    if (emberSeconds >= rules.emberCoolSeconds)
+                    {
+                        EmbersCooled = true;
+                        WatchSeconds = 0f;
+                        done.Add(ExtinguisherGood.CooledEmbers);
+                        Raise(ExtinguisherEvent.EmbersOut);
                     }
                 }
 
@@ -737,6 +836,7 @@ namespace FireSafety
                 mistakes.Add(ExtinguisherMistake.TooClose);
                 Raise(ExtinguisherEvent.TooCloseMistake);
             }
+            if (closeSeconds >= rules.tooCloseFailSeconds) FailWith(ExtinguisherFail.Burned);
         }
 
         void UpdateSweep(AimDirection aim, float deltaSeconds)
@@ -801,6 +901,7 @@ namespace FireSafety
             StopHold();
             ScorePowder();
             if (!Alarmed && !mistakes.Contains(ExtinguisherMistake.NoAlarm)) mistakes.Add(ExtinguisherMistake.NoAlarm);
+            if (escaped && !BellRung && !Spread) mistakes.Add(ExtinguisherMistake.NoBell);
             Escaped = escaped;
             Phase = ExtinguisherPhase.Finished;
             Score = RawScore();

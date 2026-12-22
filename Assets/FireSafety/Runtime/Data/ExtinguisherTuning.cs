@@ -12,6 +12,8 @@ namespace FireSafety
     {
         // Flow (seconds).
         public float smokeOnlySeconds = 5f;      // bin smoulders, then flames show
+        public float flamesAfterSeenSeconds = 2f; // the smoke has been in the camera this long before the flames show
+        public float smokeMaxSeconds = 15f;      // flames show anyway, found or not
         // The fire spreads to the next desk once it has burned strongly (smouldering included) for this long in total,
         // whether or not the learner sprayed a little: a short burst then waiting does not stop it.
         public float spreadSeconds = 40f;
@@ -27,6 +29,8 @@ namespace FireSafety
         public float reigniteAfterSeconds = 4f;
         public float reigniteStrength01 = 0.4f;
         public float reigniteReactSeconds = 6f;  // spraying the base later than this counts as a slow reaction
+        // Powder on the embers for this long in total cools them: no flare-up. Letting go of the trigger first is required.
+        public float emberCoolSeconds = 1.5f;
         // LiDAR / ARCore depth: real desks and people hide the virtual fire behind them.
         public bool useOcclusion = true;
 
@@ -59,7 +63,8 @@ namespace FireSafety
         public float idealMaxDistance = 2.5f;
         public float sprayRange = 3.0f;          // farther than this the powder does not reach
         public float tooCloseDistance = 1.0f;
-        public float tooCloseSeconds = 2f;
+        public float tooCloseSeconds = 2f;       // longer than this is a mistake
+        public float tooCloseFailSeconds = 7f;   // staying this long without stepping back: burned, the drill ends
 
         // Sweep: the aim must turn at least this fast, and not stop for longer than sweepIdleSeconds.
         public float sweepMinDegreesPerSecond = 20f;

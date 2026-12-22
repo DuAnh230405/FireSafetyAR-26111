@@ -46,8 +46,9 @@
       "extinguisher": {
         "smokeOnlySeconds": 5,
         "spreadSeconds": 55,
-        "largeFireSpreadSeconds": 30,
-        "reigniteAfterSeconds": 4,
+        "largeFireSpreadSeconds": 40,
+        "reigniteAfterSeconds": 6,
+        "emberCoolSeconds": 1.5,
         "reigniteStrength01": 0.4,
         "reigniteReactSeconds": 6,
         "useOcclusion": true,

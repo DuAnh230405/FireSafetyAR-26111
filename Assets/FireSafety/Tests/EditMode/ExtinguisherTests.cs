@@ -68,6 +68,131 @@ namespace FireSafety.Tests
         }
 
         [Test]
+        public void SprayingTheEmbersPreventsTheFlareUp()
+        {
+            var d = Make(null, FireSituation.Reignition);
+            Prepare(d);
+            SweepUntilOut(d, 9f);
+            d.SetTrigger(true);
+            Assert.IsTrue(d.EmbersLeft);
+            Assert.AreEqual(ExtinguisherStep.CoolEmbers, d.NextStep);
+            Run(d, 2f, SprayPos, AtBase(SprayPos));
+            Assert.IsTrue(d.EmbersCooled && !d.EmbersLeft);
+            d.SetTrigger(false);
+            Run(d, 5.1f, SprayPos, AtBase(SprayPos));
+            Assert.IsFalse(d.Reignited, "it does not come back");
+            Assert.IsTrue(d.Report());
+            Assert.AreEqual(0, d.Mistakes.Count);
+            Assert.AreEqual(100f, d.Score, 0.01f);
+            Assert.IsTrue(Contains(d.Done, ExtinguisherGood.CooledEmbers));
+        }
+
+        [Test]
+        public void TheBurstThatPutsItOutDoesNotCoolTheEmbersByItself()
+        {
+            var d = Make(null, FireSituation.Reignition);
+            Prepare(d);
+            d.SetTrigger(true);
+            for (int i = 0; i < 400 && !d.FireOut; i++) d.Tick(Dt, SprayPos, H, AtBase(SprayPos));
+            Assume(d.FireOut || d.PowderLeft <= 0f);
+            for (int i = 0; i < 20; i++) { d.SetTrigger(true); d.Tick(Dt, SprayPos, H, AtBase(SprayPos)); }
+            Assert.IsFalse(d.EmbersCooled, "the trigger was never let go");
+        }
+
+        static void Assume(bool ok) { Assert.IsTrue(ok, "set-up"); }
+
+        [Test]
+        public void StayingRightAtTheFireEndsInABurn()
+        {
+            var close = new FloorPoint(0f, 3.3f);
+            var d = Make();
+            Prepare(d);
+            Run(d, 1.5f, close, AtFlames(close));
+            Assert.IsTrue(d.BurnCountdown < 0f, "no countdown before the warning");
+            Run(d, 3f, close, AtFlames(close));
+            Assert.IsTrue(d.BurnCountdown > 0f && !d.Finished);
+            Run(d, 0.5f, SprayPos, AtFlames(SprayPos));
+            Assert.IsTrue(d.BurnCountdown < 0f, "stepping back is enough");
+            Run(d, 6.5f, close, AtFlames(close));
+            Assert.IsFalse(d.Finished);
+            Run(d, 1f, close, AtFlames(close));
+            Assert.AreEqual(ExtinguisherFail.Burned, d.Fail);
+            Assert.IsFalse(d.Passed);
+        }
+
+        [Test]
+        public void LeavingWithoutTheBellIsAMistakeUnlessItHasSpread()
+        {
+            var d = Make(null, FireSituation.LargeFire);
+            Run(d, 6f, Door, AtFlames(Door));
+            Assert.IsFalse(new ExtinguisherDrill(new DrillTuning(), new ExtinguisherTuning(), new ExtinguisherLayout { Door = Door, Fire = Fire, Extinguisher = Ext }, Door, H).CanRingBell, "nothing burns yet");
+            d.RaiseAlarm();
+            Assert.IsFalse(d.BellRung, "shouting is not ringing");
+            Assert.IsTrue(d.StartHold(ExtinguisherAction.LeaveRoom));
+            Run(d, 2.1f, Door, AtFlames(Door));
+            Assert.IsFalse(d.RingBell(), "too late, outside");
+            Assert.IsTrue(d.Dial("114"));
+            CollectionAssert.Contains(d.Mistakes, ExtinguisherMistake.NoBell);
+            Assert.AreEqual(90f, d.Score, 0.01f);
+        }
+
+        [Test]
+        public void NothingToDoUntilTheFireIsFound()
+        {
+            foreach (FireSituation f in Enum.GetValues(typeof(FireSituation)))
+            {
+                var d = Make(null, f);
+                d.FireSeen = false;
+                Run(d, 8f, Ext, AtFlames(Ext));
+                Assert.IsFalse(d.FlamesShown, "the flames wait for the learner");
+                Assert.IsFalse(d.RaiseAlarm(), "no alarm yet");
+                Assert.IsFalse(d.CanPickUp || d.CanLeave, "no extinguisher, no leaving yet");
+                Assert.AreEqual(Fire.X, d.GuideTarget.X);
+                Assert.AreEqual(Fire.Z, d.GuideTarget.Z);
+                d.FireSeen = true;
+                Assert.IsTrue(d.CanRaiseAlarm && !d.FlamesShown, "found: shout");
+                Run(d, 2.2f, Ext, AtFlames(Ext));
+                Assert.IsTrue(d.FlamesShown, "flames shortly after");
+            }
+            // Never found: it burns and spreads all the same, and then the way out is offered.
+            var lost = Make();
+            lost.FireSeen = false;
+            Run(lost, 16f, Door, AtFlames(Door));
+            Assert.IsTrue(lost.FlamesShown);
+            for (int i = 0; i < 60 && lost.Phase != ExtinguisherPhase.MustLeave; i++) Run(lost, 1f, Door, AtFlames(Door));
+            Assert.IsTrue(lost.CanLeave && lost.CanRaiseAlarm, "not locked in");
+        }
+
+        [Test]
+        public void PinComesOutOnlyTheRightWay()
+        {
+            // Way out: to the right. A full pull is 100 pixels.
+            Assert.IsTrue(ExtinguisherDrill.PinSwipe01(100f, 0f, 1f, 0f, 100f) >= 0.99f, "straight out");
+            Assert.IsTrue(ExtinguisherDrill.PinSwipe01(130f, 65f, 1f, 0f, 100f) >= 0.9f, "a thumb's arc still works");
+            Assert.AreEqual(0f, ExtinguisherDrill.PinSwipe01(-200f, 0f, 1f, 0f, 100f), "pushing it in");
+            Assert.AreEqual(0f, ExtinguisherDrill.PinSwipe01(0f, 200f, 1f, 0f, 100f), "up");
+            Assert.AreEqual(0f, ExtinguisherDrill.PinSwipe01(0f, -200f, 1f, 0f, 100f), "down");
+            Assert.AreEqual(0f, ExtinguisherDrill.PinSwipe01(50f, 160f, 1f, 0f, 100f), "mostly sideways");
+        }
+
+        [Test]
+        public void PickUp_NeedsTheCameraOnTheExtinguisher()
+        {
+            var d = Make();
+            Run(d, 1f, Door, AtFlames(Door));
+            d.RaiseAlarm();
+            Run(d, 0.5f, Ext, AtFlames(Ext));
+            d.FacingExtinguisher = false;
+            Assert.IsFalse(d.StartHold(ExtinguisherAction.PickUp), "looking away");
+            d.FacingExtinguisher = true;
+            Assert.IsTrue(d.StartHold(ExtinguisherAction.PickUp), "looking at it");
+            Run(d, 0.4f, Ext, AtFlames(Ext));
+            d.FacingExtinguisher = false;
+            Run(d, 1.5f, Ext, AtFlames(Ext));
+            Assert.IsFalse(d.PickedUp, "turning away cancels the hold");
+        }
+
+        [Test]
         public void FlamesShowAfterSmokeOnlyPhase()
         {
             var d = Make();
@@ -118,7 +243,7 @@ namespace FireSafety.Tests
             Assert.AreEqual(ExtinguisherPhase.MustLeave, d.Phase);
             Assert.AreEqual(100f - 8f * 9f, healthAtEmpty, 1f, "8 per second for 9 s");
             Assert.Greater(d.FireHealth, healthAtEmpty, "grows back once empty");
-            Assert.AreEqual(ExtinguisherStep.GoToDoor, d.NextStep);
+            Assert.AreEqual(ExtinguisherStep.RingBell, d.NextStep);
         }
 
         [Test]
@@ -375,6 +500,8 @@ namespace FireSafety.Tests
 
         static void LeaveAndCall(ExtinguisherDrill d)
         {
+            Run(d, 0.1f, Ext, AtFlames(Ext));
+            Assert.IsTrue(d.RingBell(), "bell");
             Run(d, 0.1f, Door, AtFlames(Door));
             Assert.IsTrue(d.StartHold(ExtinguisherAction.LeaveRoom), "leave");
             Run(d, 2.1f, Door, AtFlames(Door));
@@ -409,8 +536,9 @@ namespace FireSafety.Tests
             Assert.IsFalse(d.ShouldEscape, "only smoke so far");
             Run(d, 5f, Door, AtFlames(Door));
             Assert.IsTrue(d.ShouldEscape);
-            Assert.AreEqual(ExtinguisherStep.LeaveRoom, d.NextStep);
-            Assert.AreEqual(4, HudProgress.Extinguisher(d).Total);
+            Assert.AreEqual(ExtinguisherStep.RingBell, d.NextStep);
+            Assert.AreEqual(Door.X, d.GuideTarget.X, "the bell is a button; the way is to the door");
+            Assert.AreEqual(5, HudProgress.Extinguisher(d).Total);
             Assert.AreEqual(7, HudProgress.Extinguisher(d, false).Total, "test mode does not give it away");
             LeaveAndCall(d);
             Assert.AreEqual(100f, d.Score, 0.01f);

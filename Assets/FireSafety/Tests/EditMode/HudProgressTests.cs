@@ -18,7 +18,7 @@ namespace FireSafety.Tests
             var s = HudProgress.Extinguisher(d);
             Assert.AreEqual(7, s.Total);
             Assert.AreEqual(0, s.Done);
-            Assert.AreEqual("Hô hoạn", s.Current);
+            Assert.AreEqual("Hô hoán", s.Current);
             d.RaiseAlarm();
             d.StartHold(ExtinguisherAction.PickUp);
             for (int i = 0; i < 11; i++) d.Tick(0.1f, layout.Door, 1.4f, aim);
@@ -37,8 +37,8 @@ namespace FireSafety.Tests
             for (int i = 0; i < 410; i++) d.Tick(0.1f, far, 1.4f, aim);
             Assert.IsTrue(d.Spread);
             var s = HudProgress.Extinguisher(d);
-            Assert.AreEqual(4, s.Total);
-            Assert.AreEqual(0, s.Done, "no alarm, not at the door");
+            Assert.AreEqual(5, s.Total);
+            Assert.AreEqual(1, s.Done, "no alarm, not at the door; after spreading the bell is not asked for any more");
             Assert.AreEqual("Tới cửa chính", s.Current);
             Assert.AreEqual(HudTone.Danger, HudProgress.ExtinguisherHintTone(d));
         }
