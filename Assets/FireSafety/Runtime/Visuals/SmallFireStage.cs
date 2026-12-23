@@ -77,8 +77,9 @@ namespace FireSafety
         /// <param name="fire">Floor point of the burning bin.</param>
         /// <param name="extinguisher">Floor point under the extinguisher.</param>
         /// <param name="inward">Horizontal direction from the door into the room.</param>
+        /// <param name="door">Floor point of the main door, which gets an EXIT sign above it; null for none.</param>
         public static SmallFireStage Build(Transform parent, DrillVisualKit kit, Vector3 fire, Vector3 extinguisher, Vector3 inward,
-            FireSituation situation = FireSituation.SmallFire)
+            FireSituation situation = FireSituation.SmallFire, Vector3? door = null)
         {
             var s = new SmallFireStage();
             s.redGauge = situation == FireSituation.LowPressure;
@@ -149,6 +150,7 @@ namespace FireSafety
             if (s.redGauge) ShowRedGauge(FindDeep(s.wallExtinguisher.transform, "GaugeFace"));
             s.wallRest = s.wallExtinguisher.transform.localPosition;
             s.wallTurn = s.wallExtinguisher.transform.localRotation;
+            if (door.HasValue) Props.ExitSign(root, door.Value, inward, kit);
             s.spot = Props.Marker(root, "ExtinguisherSpot", extinguisher, new Color(1f, 0.85f, 0.1f), kit);
             return s;
         }

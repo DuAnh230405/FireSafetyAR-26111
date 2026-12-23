@@ -133,6 +133,7 @@
       "title": "Kịch bản 2: Lối thoát duy nhất bị chặn",
       "description": "Lửa bùng lên ngoài hành lang, chặn cửa duy nhất của lớp học tầng 4. Không mở cửa nóng, chèn khe cửa, đóng cửa sổ phía hành lang, ra cửa sổ phía bãi đỗ xe ra hiệu và gọi 114.",
       "enabled": true,
+      "inProgress": true,
       "items": [
         {
           "id": "main_door",
@@ -453,6 +454,7 @@
       "title": "Kịch bản 3: Cháy trong lớp học",
       "description": "Đám cháy bùng lên ở cửa A, khói đang lan xuống. Hãy cúi thấp dưới lớp khói, bỏ lại đồ đạc, thoát qua cửa B và đến điểm tập kết.",
       "enabled": true,
+      "inProgress": true,
       "items": [
         {
           "id": "bag",

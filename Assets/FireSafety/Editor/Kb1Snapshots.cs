@@ -44,6 +44,16 @@ namespace FireSafety.EditorTools
                     Object.DestroyImmediate(stage.Root.gameObject);
                 }
 
+                // The EXIT sign above the main door, seen from inside the room.
+                kit.exitSignPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Prefab_ExitSign.prefab");
+                {
+                    var stage = SmallFireStage.Build(root.transform, kit, new Vector3(0f, 0f, 4f), new Vector3(0.7f, 0f, 0.5f), Vector3.forward, FireSituation.SmallFire, Vector3.zero);
+                    cam.transform.position = new Vector3(0.2f, 1.4f, 2.6f);
+                    cam.transform.LookAt(new Vector3(0.1f, 1.4f, 0f));
+                    Save(cam, rt, "exit");
+                    Object.DestroyImmediate(stage.Root.gameObject);
+                }
+
                 kit.handPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/FireSafety/Models/VirtualHand.glb");
                 kit.smokePrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Prefab_Smoke.prefab");
                 kit.smokeParticleMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/Prefabs/Materials/SmokeParticle.mat");
@@ -73,6 +83,9 @@ namespace FireSafety.EditorTools
                 ui.ShowHome(() => { });
                 Canvas.ForceUpdateCanvases();
                 Save(cam, rt, "home");
+                ui.ShowScenarioMenu(ScenarioDatabase.FromJson(File.ReadAllText("Assets/FireSafety/Data/scenario_data.json")).scenarios, x => { }, () => { });
+                Canvas.ForceUpdateCanvases();
+                Save(cam, rt, "menu");
                 ui.SetHeat(0.85f);
                 Canvas.ForceUpdateCanvases();
                 Save(cam, rt, "heat");

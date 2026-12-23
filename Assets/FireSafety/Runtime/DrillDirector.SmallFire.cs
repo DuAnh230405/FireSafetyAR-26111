@@ -318,7 +318,8 @@ namespace FireSafety
 
             FollowFireAnchor();
             Vector3 extinguisherWorld = new Vector3(fireExtinguisherSpot.x, fireFloorY, fireExtinguisherSpot.z);
-            fireStage = SmallFireStage.Build(transform, kit, new Vector3(fireSpot.x, fireFloorY, fireSpot.z), extinguisherWorld, fireInward, fireSituation);
+            fireStage = SmallFireStage.Build(transform, kit, new Vector3(fireSpot.x, fireFloorY, fireSpot.z), extinguisherWorld, fireInward, fireSituation,
+                new Vector3(fireDoor.x, fireFloorY, fireDoor.z));
             if (fireAnchor != null) fireStage.Root.SetParent(fireAnchor.transform, true);
             SetPlanesVisible(false);
             stats.Reset();

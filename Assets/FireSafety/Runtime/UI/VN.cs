@@ -10,6 +10,9 @@ namespace FireSafety
         public const string SafetyNote = "Đây chỉ là mô phỏng huấn luyện. Hãy chơi ở nơi an toàn, có người giám sát. Không dùng khi có cháy thật — khi có cháy thật, gọi 114.";
 
         public const string ScenarioMenuTitle = "CHỌN KỊCH BẢN";
+        public const string MainScenario = "KỊCH BẢN CHÍNH";
+        public const string InProgress = "ĐANG HOÀN THIỆN";
+        public const string InProgressNote = "Bản chơi thử, chưa đầy đủ như Kịch bản 1.";
         public const string ComingSoon = "SẮP RA MẮT";
         public const string BackButton = "Quay lại";
 

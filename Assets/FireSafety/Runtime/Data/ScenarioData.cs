@@ -81,6 +81,8 @@ namespace FireSafety
         public string title;
         public string description;
         public bool enabled;
+        /// <summary>Playable but not finished: listed below the main scenario, under its own heading.</summary>
+        public bool inProgress;
         public ScenarioItem[] items = new ScenarioItem[0];
 
         /// <summary>Fixed-room scenarios only: room size in metres (width along the corridor wall, depth into the room).</summary>

@@ -4,6 +4,38 @@
 
 ---
 
+## [23/12/2026 - Đợt 4] Android tối thiểu API 24, README ghi tiến độ, gộp vào `main` (Trần Đức Anh)
+
+Sau commit `2847324`. Trạng thái: biên dịch không lỗi, 86/86 test đạt trong Unity; chưa build lại APK với cấu hình mới.
+
+- Menu `Fire Safety > Android > Build APK` tự đặt Minimum API Level = 24 (Android 7.0). Trước đây dự án để API 34 theo mẫu của Unity, nên máy dưới Android 14 không cài được.
+- README ghi tiến độ: Kịch bản 1 đã hoàn thiện, Kịch bản 2 khoảng 70%, Kịch bản 3 khoảng 50%, kèm phần còn thiếu.
+- Gộp nhánh `scenario-blocked-exit` vào `main`.
+- `BuildMenus.cs`, `README.md`.
+
+---
+
+## [23/12/2026 - Đợt 3] Menu ghi rõ Kịch bản 2 và 3 đang hoàn thiện (Trần Đức Anh)
+
+Nhánh `scenario-blocked-exit`, sau commit `2847324`. Trạng thái: biên dịch không lỗi, 86/86 test đạt trong Unity; đã xem ảnh kết xuất của menu, chưa thử trên Android.
+
+- Kịch bản 1 đứng đầu, nút xanh, có nhãn "KỊCH BẢN CHÍNH" và mô tả.
+- Kịch bản 2 và 3 nằm chung một thẻ xám "ĐANG HOÀN THIỆN", kèm một dòng ghi chú. Vẫn bấm vào chơi thử được.
+- Bật hoặc tắt nhãn này bằng `inProgress` của từng kịch bản trong `scenario_data.json`.
+- `DrillScreens.cs`, `VN.cs`, `ScenarioData.cs`, `scenario_data.json`, `Kb1Snapshots.cs`.
+
+---
+
+## [23/12/2026 - Đợt 2] Biển EXIT trên cửa chính ở Kịch bản 1 (Trần Đức Anh)
+
+Nhánh `scenario-blocked-exit`, sau commit `2847324`. Trạng thái: biên dịch không lỗi, 86/86 test đạt trong Unity; đã cài lên iPhone 12 Pro Max, chưa kiểm tra vị trí biển trong phòng thật. Chưa thử trên Android.
+
+- Gắn biển EXIT có sẵn của dự án (`Prefab_ExitSign`) phía trên cửa chính đã đánh dấu, cao khoảng 2,2 m, quay mặt vào phòng. Dùng cho cả 4 tình huống và cả 2 chế độ.
+- Biển bám theo AR Anchor cùng đám cháy và bình, nên không trôi khi AR hiệu chỉnh.
+- `Props.cs`, `SmallFireStage.cs`, `DrillDirector.SmallFire.cs`, `Kb1Snapshots.cs`.
+
+---
+
 ## [23/12/2026] Sửa cách chấm điểm khi không đạt ở Kịch bản 1 (Trần Đức Anh)
 
 Nhánh `scenario-blocked-exit`, sau commit `9cd8506`. Trạng thái: biên dịch không lỗi, 86/86 test đạt trong Unity (10:46 ngày 23/12); chưa thử trên iPhone và Android.

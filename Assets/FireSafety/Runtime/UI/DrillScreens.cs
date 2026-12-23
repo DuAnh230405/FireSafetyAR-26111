@@ -250,10 +250,32 @@ namespace FireSafety
         {
             var col = NewScreen(Dark, 44f, 18f);
             Label(col, VN.ScenarioMenuTitle, 54, HudPalette.Text, 92f, FontStyle.Bold);
+            bool main = true;
+            RectTransform unfinished = null;
             foreach (var s in scenarios)
             {
                 if (s == null) continue;
                 var picked = s;
+                if (s.enabled && s.inProgress)
+                {
+                    // Unfinished scenarios share one quiet card: a heading, one note and their names.
+                    if (unfinished == null)
+                    {
+                        Spacer(col, 0.15f);
+                        int count = Array.FindAll(scenarios, x => x != null && x.enabled && x.inProgress).Length;
+                        unfinished = NewCard(col, 142f + 100f * count);
+                        unfinished.GetComponent<Image>().color = HudPalette.WithAlpha(HudPalette.Panel, 0.75f);
+                        Label(unfinished, VN.InProgress, 32, Amber, 44f, FontStyle.Bold);
+                        FitText(Label(unfinished, VN.InProgressNote, 27, HudPalette.TextDim, 40f, FontStyle.Normal), 22, 27);
+                    }
+                    Button(unfinished, s.title, HudPalette.Neutral, 92f, () => onPick(picked));
+                    continue;
+                }
+                if (main && s.enabled)
+                {
+                    main = false;
+                    Label(col, VN.MainScenario, 32, HudPalette.Safe, 46f, FontStyle.Bold);
+                }
                 var card = NewCard(col, s.enabled ? 248f : 206f);
                 card.GetComponent<Image>().color = s.enabled
                     ? HudPalette.WithAlpha(HudPalette.PanelStrong, 0.92f)

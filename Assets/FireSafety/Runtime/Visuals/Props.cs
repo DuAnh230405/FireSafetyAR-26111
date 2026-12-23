@@ -200,6 +200,29 @@ namespace FireSafety
             return root;
         }
 
+        /// <summary>The project's EXIT sign above a real door. <paramref name="inward"/> points from the door into the room, which the sign faces.</summary>
+        public static GameObject ExitSign(Transform parent, Vector3 door, Vector3 inward, DrillVisualKit kit)
+        {
+            Quaternion facingDoor = Quaternion.LookRotation(-inward, Vector3.up);
+            GameObject sign;
+            if (kit.exitSignPrefab != null)
+            {
+                // Same mounting as in the other scenarios: the prefab holds its sign about 1.6 m above its pivot.
+                sign = Object.Instantiate(kit.exitSignPrefab, parent);
+                sign.transform.SetPositionAndRotation(door + Vector3.up * 0.62f + inward * 0.08f, facingDoor);
+            }
+            else
+            {
+                sign = new GameObject();
+                sign.transform.SetParent(parent, false);
+                sign.transform.SetPositionAndRotation(door + inward * 0.06f, facingDoor);
+                Shapes.Box(sign.transform, "SignBoard", new Vector3(0f, 2.25f, 0f), new Vector3(0.6f, 0.22f, 0.03f), kit.Opaque(kit.exitGreenMaterial, new Color(0.1f, 0.7f, 0.3f)));
+                Shapes.Label(sign.transform, "EXIT", new Vector3(0f, 2.25f, -0.02f), Quaternion.identity, 0.03f, Color.white, kit.Font);
+            }
+            sign.name = "ExitSign";
+            return sign;
+        }
+
         public static GameObject Extinguisher(Transform parent, Vector3 pos, Quaternion rot, DrillVisualKit kit)
         {
             GameObject root;

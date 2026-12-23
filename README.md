@@ -20,6 +20,8 @@
 | 2 | `blocked_exit` | **Lối thoát duy nhất bị chặn** | Ở lại: thử cửa bằng mu bàn tay, không mở cửa nóng, chèn khe, đóng cửa sổ hành lang, ra hiệu, gọi **114** |
 | 3 | `classroom_fire` | **Cháy trong lớp học** | Thoát ra: cúi thấp dưới lớp khói, bỏ lại đồ đạc, qua Cửa B, đến điểm tập kết |
 
+> **Tiến độ:** Kịch bản 1 đã hoàn thiện và là trọng tâm của dự án. Kịch bản 2 (khoảng 70%) và Kịch bản 3 (khoảng 50%) chơi được trọn lượt nhưng còn đang hoàn thiện; trong app chúng nằm ở mục "Đang hoàn thiện". Cả hai chưa có chế độ Luyện tập/Kiểm tra, AR Anchor và cách tính điểm mới khi không đạt; Kịch bản 3 còn thiếu mũi tên dẫn hướng, HUD mới và bộ câu hỏi riêng.
+
 ### Kịch bản 1 (chính): bốn tình huống
 
 Người hướng dẫn quét sàn rồi chạm 3 điểm: ngưỡng cửa chính, chỗ cháy (cách cửa ít nhất 2 m) và chỗ để bình.
@@ -109,7 +111,7 @@ FireSafetyAR-26111/
 ### Build Android (`.apk`)
 1. Vào **`File > Build Profiles > Android > Switch Platform`**.
 2. Kiểm tra **`Edit > Project Settings > XR Plug-in Management`** (tab Android) đã tích **Google ARCore**.
-3. Trong **`Player > Other Settings`**, đặt **Minimum API Level = Android 7.0 'Nougat' (API Level 24)**.
+3. Không cần chỉnh **Minimum API Level**: menu build ở bước 5 tự đặt Android 7.0 (API Level 24).
 4. Đảm bảo danh sách scene build chỉ bật `Assets/Scenes/FireDrill_Scenario1.unity`.
 5. Chạy menu **`Fire Safety > Android > Build APK`** → file xuất ra tại `Builds/FireSafetyAR.apk`.
 
