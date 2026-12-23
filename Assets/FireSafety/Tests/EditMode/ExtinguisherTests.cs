@@ -121,6 +121,52 @@ namespace FireSafety.Tests
         }
 
         [Test]
+        public void DoingNothingScoresZero()
+        {
+            foreach (FireSituation s in Enum.GetValues(typeof(FireSituation)))
+            {
+                var idle = Make(null, s);
+                Run(idle, 200f, Door, AtFlames(Door));
+                Assert.IsTrue(idle.Finished && !idle.Passed, s.ToString());
+                Assert.AreEqual(0f, idle.Score, 0.01f, s.ToString());
+                Assert.IsTrue(idle.Missing.Count >= 4, s.ToString());
+            }
+
+            // Walks straight up to the fire and stays there.
+            var close = new FloorPoint(0f, 3.3f);
+            var burned = Make(null, FireSituation.LowPressure);
+            Run(burned, 30f, close, AtFlames(close));
+            Assert.AreEqual(ExtinguisherFail.Burned, burned.Fail);
+            Assert.AreEqual(0f, burned.Score, 0.01f);
+            Assert.AreEqual(5, burned.Missing.Count);
+        }
+
+        [Test]
+        public void AFailedRunScoresOnlyTheStepsDoneRight()
+        {
+            var close = new FloorPoint(0f, 3.3f);
+            var d = Make();
+            Prepare(d);
+            Run(d, 8f, close, AtFlames(close));
+            Assert.AreEqual(ExtinguisherFail.Burned, d.Fail);
+            Assert.AreEqual(40f, d.Score, 0.01f, "3 of 6 steps, one mistake");
+            Assert.AreEqual(3, d.Missing.Count);
+            Assert.AreEqual(0, d.Stars);
+        }
+
+        [Test]
+        public void AFailedRunStaysBelowThePassScore()
+        {
+            var d = Make(null, FireSituation.Reignition);
+            Prepare(d);
+            SweepUntilOut(d, 9f);
+            Assert.IsTrue(d.EmbersLeft);
+            d.Report();
+            Assert.AreEqual(ExtinguisherFail.LeftEmbers, d.Fail);
+            Assert.AreEqual(69f, d.Score, 0.01f);
+        }
+
+        [Test]
         public void LeavingWithoutTheBellIsAMistakeUnlessItHasSpread()
         {
             var d = Make(null, FireSituation.LargeFire);

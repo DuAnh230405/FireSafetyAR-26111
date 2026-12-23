@@ -10,6 +10,7 @@ namespace FireSafety.Tests
         {
             foreach (ExtinguisherStep s in Enum.GetValues(typeof(ExtinguisherStep))) Assert.IsTrue(VNExtinguisher.Step(s).Length > 0, s.ToString());
             foreach (ExtinguisherGood g in Enum.GetValues(typeof(ExtinguisherGood))) Assert.IsTrue(VNExtinguisher.Good(g).Length > 0, g.ToString());
+            Assert.IsTrue(VNExtinguisher.NotDone(ExtinguisherGood.PulledPin).Length > VNExtinguisher.Good(ExtinguisherGood.PulledPin).Length);
             foreach (ExtinguisherMistake m in Enum.GetValues(typeof(ExtinguisherMistake))) Assert.IsTrue(VNExtinguisher.Bad(m).Length > 0, m.ToString());
             foreach (AimFeedback f in Enum.GetValues(typeof(AimFeedback))) Assert.IsTrue(VNExtinguisher.Aim(f).Length > 0, f.ToString());
             foreach (FireSign f in Enum.GetValues(typeof(FireSign))) Assert.AreEqual(f != FireSign.None, VNExtinguisher.Sign(f).Length > 0, f.ToString());

@@ -4,6 +4,19 @@
 
 ---
 
+## [23/12/2026] Sửa cách chấm điểm khi không đạt ở Kịch bản 1 (Trần Đức Anh)
+
+Nhánh `scenario-blocked-exit`, sau commit `9cd8506`. Trạng thái: biên dịch không lỗi, 86/86 test đạt trong Unity (10:46 ngày 23/12); chưa thử trên iPhone và Android.
+
+- Lỗi cũ: đứng sát lửa đến khi bị bỏng, không làm bước nào, vẫn được 90 điểm, vì điểm chỉ trừ lỗi từ 100 mà không xét các bước chưa làm.
+- Khi không đạt, điểm = 100 × số bước đúng ÷ số bước cần làm − 10 × số lỗi, tối đa 69. Không làm gì thì được 0 điểm.
+- Bước cần làm: lửa nhỏ và cháy lại có 6 bước (hô hoán, đọc đồng hồ, rút chốt, phun vào gốc, dập tắt, theo dõi); bình lỗi áp có 5 (hô hoán, đọc đồng hồ, bấm chuông, rời phòng và đóng cửa, gọi 114); lửa lớn có 4 (hô hoán, bấm chuông, rời phòng và đóng cửa, gọi 114).
+- Màn kết quả khi không đạt liệt kê các bước "Chưa làm". Công thức cho lượt đạt giữ nguyên.
+- Thêm 3 test. Kịch bản 2 vẫn dùng cách chấm cũ.
+- `ExtinguisherDrill.cs`, `DrillDirector.SmallFire.cs`, `VNExtinguisher.cs`, `ExtinguisherTests.cs`, `ExtinguisherTextTests.cs`, README.
+
+---
+
 ## [22/12/2026 - Đợt 2] Chỉ đường và cách lấy bình trong Kịch bản 1 (Trần Đức Anh)
 
 Nhánh `scenario-blocked-exit`, sau commit `bb55005`. Trạng thái: biên dịch không lỗi, 83/83 test đạt trong Unity; bản cuối chưa thử trên iPhone và Android.

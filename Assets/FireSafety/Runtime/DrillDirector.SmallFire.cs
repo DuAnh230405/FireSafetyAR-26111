@@ -1159,6 +1159,7 @@ namespace FireSafety
             };
             foreach (var g in d.Done) r.Actions.Add(new ActionLine(true, VNExtinguisher.Good(g)));
             foreach (var m in d.Mistakes) r.Actions.Add(new ActionLine(false, VNExtinguisher.Bad(m)));
+            foreach (var g in d.Missing) r.Actions.Add(new ActionLine(false, VNExtinguisher.NotDone(g)));
             lastResult = r;
             resultLogged = false;
             phase = DrillPhase.Result;

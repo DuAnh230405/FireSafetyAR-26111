@@ -293,6 +293,11 @@ namespace FireSafety
             }
         }
 
+        public static string NotDone(ExtinguisherGood g)
+        {
+            return "Chưa làm: " + Good(g);
+        }
+
         public static string Bad(ExtinguisherMistake m)
         {
             switch (m)

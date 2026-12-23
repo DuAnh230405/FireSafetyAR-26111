@@ -194,6 +194,7 @@ namespace FireSafety
         readonly ExtinguisherTuning rules;
         readonly ExtinguisherLayout layout;
         readonly List<ExtinguisherGood> done = new List<ExtinguisherGood>();
+        readonly List<ExtinguisherGood> missing = new List<ExtinguisherGood>();
         readonly List<ExtinguisherMistake> mistakes = new List<ExtinguisherMistake>();
         readonly List<string> wrongNumbers = new List<string>();
 
@@ -286,6 +287,8 @@ namespace FireSafety
 
         public IReadOnlyList<ExtinguisherGood> Done => done;
         public IReadOnlyList<ExtinguisherMistake> Mistakes => mistakes;
+        /// <summary>After a failed run: the steps that were never done.</summary>
+        public IReadOnlyList<ExtinguisherGood> Missing => missing;
         public IReadOnlyList<string> WrongNumbers => wrongNumbers;
 
         public ExtinguisherDrill(DrillTuning tuning, ExtinguisherTuning rules, ExtinguisherLayout layout, FloorPoint start, float phoneHeight,
@@ -895,6 +898,34 @@ namespace FireSafety
                 tuning.scoreBase, tuning.hazardPenalty, tuning.wrongActionPenalty, tuning.timePenaltyPerSecond);
         }
 
+        /// <summary>The steps a full run of this situation needs, in order.</summary>
+        static ExtinguisherGood[] StepsFor(FireSituation situation)
+        {
+            switch (situation)
+            {
+                case FireSituation.LowPressure:
+                    return new[] { ExtinguisherGood.RaisedAlarm, ExtinguisherGood.CheckedGauge, ExtinguisherGood.RangBell, ExtinguisherGood.LeftAndClosedDoor, ExtinguisherGood.Called114 };
+                case FireSituation.LargeFire:
+                    return new[] { ExtinguisherGood.RaisedAlarm, ExtinguisherGood.RangBell, ExtinguisherGood.LeftAndClosedDoor, ExtinguisherGood.Called114 };
+                default:
+                    return new[] { ExtinguisherGood.RaisedAlarm, ExtinguisherGood.CheckedGauge, ExtinguisherGood.PulledPin, ExtinguisherGood.AimedAtBase, ExtinguisherGood.Extinguished, ExtinguisherGood.Watched };
+            }
+        }
+
+        /// <summary>A failed run earns points only for the steps done right, and always stays below the pass score.</summary>
+        float FailedScore()
+        {
+            var steps = StepsFor(Situation);
+            int right = 0;
+            foreach (var s in steps)
+            {
+                if (done.Contains(s)) right++;
+                else missing.Add(s);
+            }
+            float score = tuning.scoreBase * right / steps.Length - tuning.wrongActionPenalty * mistakes.Count;
+            return Math.Max(0f, Math.Min(tuning.passScore - 1f, score));
+        }
+
         void Complete(bool escaped)
         {
             SetSpraying(false);
@@ -922,7 +953,7 @@ namespace FireSafety
             Phase = ExtinguisherPhase.Finished;
             Passed = false;
             Fail = reason;
-            Score = RawScore();
+            Score = FailedScore();
             Stars = 0;
             Raise(ExtinguisherEvent.Failed);
         }
