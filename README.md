@@ -7,7 +7,7 @@
 | **Học phần** | Augmented Reality – 20261 (Mã đồ án: **26111**) |
 | **Thành viên** | Trần Đức Anh (`20231557`) · Đoàn Văn Phú (`20231621`) |
 | **Engine & Đồ hoạ** | Unity `6000.6.7f1` · Universal Render Pipeline (URP) |
-| **Nền tảng AR** | AR Foundation `6.6.2` · Google ARCore (Android API 24+) · Apple ARKit (iOS 15+) |
+| **Nền tảng AR** | AR Foundation `6.6.2` · Google ARCore (Android API 26+) · Apple ARKit (iOS 15+) |
 | **Input & Kiểm thử** | Unity Input System mới · NUnit EditMode Tests (`86/86` tests) |
 
 ---
@@ -93,7 +93,7 @@ FireSafetyAR-26111/
 ### Yêu cầu môi trường
 - **Unity Editor:** đúng phiên bản **`6000.6.7f1`** (cài kèm module *Android Build Support* hoặc *iOS Build Support*).
 - **Thiết bị thực tế:**
-  - **Android:** Android 7.0+ (API 24+), hỗ trợ ARCore và đã cài **Google Play Services for AR**.
+  - **Android:** Android 8.0+ (API 26+), hỗ trợ ARCore và đã cài **Google Play Services for AR**.
   - **iOS:** iPhone hỗ trợ ARKit, chạy **iOS 15.0+**.
 
 ### Chạy thử trong Unity Editor (không cần điện thoại)
@@ -111,7 +111,7 @@ FireSafetyAR-26111/
 ### Build Android (`.apk`)
 1. Vào **`File > Build Profiles > Android > Switch Platform`**.
 2. Kiểm tra **`Edit > Project Settings > XR Plug-in Management`** (tab Android) đã tích **Google ARCore**.
-3. Không cần chỉnh **Minimum API Level**: menu build ở bước 5 tự đặt Android 7.0 (API Level 24).
+3. Không cần chỉnh **Minimum API Level**: menu build ở bước 5 tự đặt Android 8.0 (API Level 26).
 4. Đảm bảo danh sách scene build chỉ bật `Assets/Scenes/FireDrill_Scenario1.unity`.
 5. Chạy menu **`Fire Safety > Android > Build APK`** → file xuất ra tại `Builds/FireSafetyAR.apk`.
 

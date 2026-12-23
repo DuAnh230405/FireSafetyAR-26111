@@ -4,6 +4,16 @@
 
 ---
 
+## [23/12/2026 - Đợt 5] Sửa lại Android tối thiểu: API 26 (Trần Đức Anh)
+
+Nhánh `main`, sau commit `d56c7a2`. Trạng thái: biên dịch không lỗi, 86/86 test đạt trong Unity; không cần build lại APK.
+
+- APK bản phát hành `v1.0` đọc ra Minimum API Level = 26 (Android 8.0), không phải 24 như mục Đợt 4 ghi, dù menu build đã đặt 24.
+- Menu `Fire Safety > Android > Build APK` nay đặt thẳng API 26; README ghi Android 8.0 (API 26). APK `v1.0` vẫn dùng được, không đổi.
+- `BuildMenus.cs`, `README.md`.
+
+---
+
 ## [23/12/2026 - Đợt 4] Android tối thiểu API 24, README ghi tiến độ, gộp vào `main` (Trần Đức Anh)
 
 Sau commit `2847324`. Trạng thái: biên dịch không lỗi, 86/86 test đạt trong Unity; chưa build lại APK với cấu hình mới.
